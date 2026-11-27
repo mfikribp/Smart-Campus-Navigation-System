@@ -3,29 +3,86 @@
 Daftar kerja operasional. Acuan: `PRD.md` (apa), `ARCHITECTURE.md` (bagaimana), `TASK.md` (aturan awal).
 
 **Cara pakai**
-- Centang `[x]` hanya setelah kriteria "Selesai bila" terpenuhi dan perubahan sudah di-push.
+- Centang `[x]` hanya setelah kriteria "Selesai bila" terpenuhi, PR direview dan di-merge, lalu hasilnya diverifikasi.
 - Satu file satu pemilik. Butuh perubahan di file orang lain? Ajukan lewat grup atau PR, jangan edit langsung.
 - Tanda `⛓` menunjukkan dependensi tugas lain. Tugas tanpa `⛓` bisa langsung dikerjakan.
-- Singkatan: **A1** = Anggota 1 (Data Lokasi), **A2** = Anggota 2 (Jalur dan Rute), **A3** = Anggota 3 (UI, Storage, Integrasi), **ALL** = ketiganya.
+- Singkatan: **A1** = Anggota 1 (Data Lokasi), **A2** = Anggota 2 (Jalur dan Rute), **A3** = Anggota 3 (ketua/koordinator, UI, Storage, Integrasi), **ALL** = ketiganya.
 
 **Ringkasan tahap**
 
 | Tahap | Isi | Pelaksana |
 |---|---|---|
-| 0 | Persiapan bersama dan kontrak | ALL |
-| 1 | Pengerjaan mandiri modul | A1, A2, A3 paralel |
-| 2 | Integrasi | A3 memimpin, A1 dan A2 mendukung |
-| 3 | Pengujian dan finalisasi | ALL |
+| 0 | Persiapan, keputusan kontrak, dan pembagian kerja | A3 mengoordinasikan; ALL menyepakati |
+| 1 | Pengerjaan modul sesuai kepemilikan | A1, A2, A3 paralel; A3 memantau progres |
+| 2 | Integrasi lintas modul dan perbaikan | A3 memimpin; A1/A2 memperbaiki modul miliknya |
+| 3 | Uji penerimaan, dokumentasi, dan finalisasi | A3 mengoordinasikan; ALL menguji dan menyetujui |
+
+## Peran, Wewenang, dan Koordinasi
+
+### A3 — Ketua tim dan integrator
+
+A3 bertanggung jawab menjaga seluruh pekerjaan A1 dan A2 tetap terkoordinasi
+dan dapat diintegrasikan. Tanggung jawab ketua bukan mengambil alih kode milik
+anggota lain.
+
+- Memimpin kick-off, menyepakati target/urutan kerja, memecah pekerjaan menjadi
+  PR kecil, dan memastikan setiap task memiliki pemilik serta kriteria selesai.
+- Menjaga daftar status task dan dependensi di dokumen ini; meminta pembaruan
+  singkat dari A1 dan A2 saat ada progres, hambatan, atau perubahan estimasi.
+- Menjadi penghubung untuk kontrak antar-modul. Jika ada perubahan API, minta
+  pemilik modul mengusulkan perubahan dan minta persetujuan tim sebelum kode
+  lintas modul diubah.
+- Menyiapkan integrasi UI, storage, konfigurasi Maven, dan dokumentasi; mengatur
+  urutan merge agar branch integrasi selalu dapat dibangun.
+- Mengatur review dan pengujian lintas modul. Setiap anggota tetap bertanggung
+  jawab memperbaiki kode pada file miliknya sendiri.
+- Mengangkat hambatan lebih awal dan menyepakati pembagian ulang atau
+  penyederhanaan scope bersama tim, bukan mengubah scope sepihak.
+- Menyampaikan status akhir, risiko, dan keputusan yang masih terbuka kepada
+  seluruh anggota.
+
+### A1 — Pemilik modul data lokasi
+
+- Mengerjakan `Location`, `Building`, `Room`, `LocationManager`, dan unit test
+  terkait sesuai kontrak.
+- Menjaga validasi, pesan exception, dan perilaku manager tetap sesuai PRD.
+- Mengirim PR dengan test yang relevan sudah lulus, membantu review integrasi,
+  dan menangani bug pada file miliknya.
+
+### A2 — Pemilik modul jalur dan rute
+
+- Mengerjakan `Path`, `Route`, `NavigationGraph`, `RouteFinder`, dan unit test
+  terkait sesuai kontrak.
+- Menjaga validasi jalur dua arah, penggantian pasangan jalur, dan hasil rute
+  Dijkstra sesuai PRD.
+- Mengirim PR dengan test yang relevan sudah lulus, membantu review integrasi,
+  dan menangani bug pada file miliknya.
+
+### Aturan kerja bersama
+
+- A3 memfasilitasi dan mengoordinasikan keputusan; keputusan kontrak dan
+  perubahan scope tetap dibahas dan disetujui bersama.
+- Semua anggota membuat branch pribadi dari branch dasar terbaru sebelum
+  coding, mengikuti prosedur branch di `README.md`, dan tidak coding langsung
+  di `main`.
+- Pemilik file mengerjakan perubahan di file miliknya. Perubahan kontrak atau
+  file lintas pemilik dibahas lebih dulu dan dikirim lewat PR.
+- Setiap PR menyertakan ringkasan, test yang dijalankan, dan dampak ke modul
+  lain. Minimal satu anggota lain melakukan review sebelum merge.
+- A3 tidak menggabungkan PR yang gagal build/test atau memiliki konflik kontrak.
+  Jangan force-push ke branch bersama atau `main`.
+- Perbarui status task di dokumen ini setelah PR di-merge dan hasilnya
+  diverifikasi di branch dasar, bukan hanya setelah commit dibuat.
 
 ---
 
 ## Tahap 0 — Persiapan Bersama
 
-- [ ] **T-001** (A3) Buat repository dan struktur folder sesuai `ARCHITECTURE.md` §3, termasuk `.gitignore` (`target/`, `.idea/`, `*.class`).
-  - Selesai bila: semua anggota bisa `git clone` dan melihat struktur folder.
-- [ ] **T-002** (A3) ⛓ T-003 Buat `pom.xml`: Java sesuai keputusan D2, JUnit 5, plugin compile dan surefire. Cek versi terbaru di Maven Central.
-  - Selesai bila: `mvn -q compile` dan `mvn -q test` berjalan di komputer ketiganya.
-- [ ] **T-003** (ALL) Rapat kontrak singkat: setujui semua keputusan D1–D13 di `ARCHITECTURE.md` §2 dan jawab pertanyaan terbuka di `PRD.md` §13 (CRUD via UI? versi Java? simpan ke file?).
+- [ ] **T-001** (A3, ketua) Siapkan repository dan struktur folder sesuai `ARCHITECTURE.md` §3, termasuk `.gitignore` (`target/`, `.idea/`, `*.class`). Pastikan branch dasar terlindungi dari perubahan langsung bila pengaturan repository memungkinkan.
+  - Selesai bila: semua anggota bisa clone repository dan melihat struktur yang sama.
+- [ ] **T-002** (A3) ⛓ T-003 Siapkan `pom.xml`: versi Java sesuai keputusan D2, JUnit 5, plugin compiler dan Surefire. Pastikan perintah build terdokumentasi.
+  - Selesai bila: `mvn clean test` berjalan di komputer ketiga anggota.
+- [ ] **T-003** (A3 memimpin, ALL menyetujui) Adakan rapat kontrak: setujui keputusan D1–D13 di `ARCHITECTURE.md` §2 dan jawab pertanyaan terbuka di `PRD.md` §13 (CRUD via UI? versi Java? simpan ke file?).
   - Selesai bila: tiga orang menyatakan setuju di grup, dan perubahan hasil rapat sudah dimasukkan ke dokumen lewat PR.
 - [ ] **T-004** (A1) ⛓ T-003 PR stub: `Location`, `Building`, `Room`, `LocationManager` dengan signature persis `ARCHITECTURE.md` §4.1–4.2. Body sementara boleh `throw new UnsupportedOperationException()`.
 - [ ] **T-005** (A2) ⛓ T-003 PR stub: `Path`, `Route`, `NavigationGraph`, `RouteFinder` sesuai §4.3–4.4.
@@ -38,7 +95,9 @@ Daftar kerja operasional. Acuan: `PRD.md` (apa), `ARCHITECTURE.md` (bagaimana), 
 
 ## Tahap 1 — Pengerjaan Mandiri
 
-Setiap anggota bekerja di branch miliknya (`feature/location-management`, `feature/navigation-route`, `feature/ui-integration`), dibuat dari `main` terbaru.
+Setiap anggota bekerja di branch pribadi yang dibuat dari `main` terbaru,
+mengikuti panduan nama branch di `README.md`. A3 memastikan semua anggota mulai
+dari branch dasar yang sama dan melaporkan progres serta hambatan saat check-in.
 
 ### Anggota 1 — Modul Data Lokasi
 
@@ -72,10 +131,14 @@ File: `model/Path.java`, `model/Route.java`, `navigation/NavigationGraph.java`, 
   - Selesai bila: semua kasus `PRD.md` §10 menghasilkan rute dan jarak yang tepat.
 - [ ] **T-207** ⛓ T-206 Pastikan hanya file milik sendiri yang berubah, commit, push, buka PR ke `main`.
 
-### Anggota 3 — Antarmuka, Penyimpanan, dan Integrasi
+### Anggota 3 — Ketua, Antarmuka, Penyimpanan, dan Integrasi
 
 File: `ui/MainFrame.java`, `ui/NavigationPanel.java`, `storage/DataStorage.java`, `app/Main.java`, `pom.xml`, `README.md`, `data/*.csv`, `src/test/java/integration/AppIntegrationTest.java`
 
+- [ ] **T-300** (A3, ketua) Buat papan status task sederhana berdasarkan daftar ini; sepakati target integrasi dan waktu check-in dengan A1 dan A2.
+  - Selesai bila: setiap task Tahap 1 memiliki pemilik, dependensi, dan status yang diketahui seluruh anggota.
+- [ ] **T-300a** (A3, ketua) Adakan check-in rutin singkat: minta A1/A2 melaporkan yang selesai, berikutnya, dan hambatan; bantu menyelesaikan dependensi atau minta keputusan tim jika kontrak terdampak.
+  - Selesai bila: hambatan dan keputusan dicatat di grup/PR, tidak ada dependensi penting yang baru diketahui saat integrasi akhir.
 - [ ] **T-301** `DataStorage.seedLocations()` dan `seedPaths()` sesuai `PRD.md` §9 (11 lokasi, 12 jalur).
   - Selesai bila: jumlah dan isi sama dengan tabel di PRD.
 - [ ] **T-302** ⛓ T-301 `DataStorage` membaca `data/locations.csv` dan `data/paths.csv` sesuai `ARCHITECTURE.md` §8, dengan fallback seed, `getWarnings()`, dan tanpa meng-import `java.nio.file.Path`. Buat kedua file CSV berisi data seed.
@@ -93,24 +156,25 @@ File: `ui/MainFrame.java`, `ui/NavigationPanel.java`, `storage/DataStorage.java`
 
 ## Tahap 2 — Integrasi
 
-- [ ] **T-401** (A1, A2) ⛓ T-106, T-207 Uji kompatibilitas model: `RouteFinder` bekerja dengan `LocationManager` asli (bukan stub). Catat masalah di grup.
-- [ ] **T-402** (ALL) ⛓ T-106, T-207, T-309 Review silang PR: setiap PR direview minimal satu anggota lain, lalu merge ke `main` (tanpa force push).
+- [ ] **T-401** (A3 mengoordinasikan, A1/A2 melaksanakan) ⛓ T-106, T-207 Uji kompatibilitas model: `RouteFinder` bekerja dengan `LocationManager` asli (bukan stub). Catat issue, pemilik, dan langkah reproduksi.
+- [ ] **T-402** (A3 mengatur; ALL mereview) ⛓ T-106, T-207, T-309 Review silang PR: setiap PR direview minimal satu anggota lain. A3 memastikan urutan merge dan integrasi, lalu merge ke `main` sesuai aturan repository (tanpa force push).
   - Selesai bila: `main` compile dan semua test hijau dari clone baru.
-- [ ] **T-403** (A3) ⛓ T-402 Hubungkan `LocationManager` dan `RouteFinder` asli ke UI, hapus data dummy atau stub sementara.
+- [ ] **T-403** (A3, ketua integrasi) ⛓ T-402 Hubungkan `LocationManager` dan `RouteFinder` asli ke UI, hapus data dummy atau stub sementara. Minta pemilik modul membantu jika ditemukan mismatch kontrak.
 - [ ] **T-404** (A3) ⛓ T-403 Tulis `AppIntegrationTest`: seed → wiring seperti `Main` → `RouteFinder`, cocokkan dengan tabel `PRD.md` §10 (7 baris).
-- [ ] **T-405** (ALL) ⛓ T-403 Pastikan aplikasi berjalan dari `Main` pada kondisi awal (clone baru, tanpa IDE jika memungkinkan, misalnya `mvn compile exec:java` atau `java -cp target/classes app.Main`).
+- [ ] **T-405** (ALL; A3 mengoordinasikan) ⛓ T-403 Pastikan aplikasi berjalan dari `Main` pada kondisi awal (clone baru, tanpa IDE jika memungkinkan, misalnya `mvn exec:java`).
+  - Selesai bila: aplikasi bisa dijalankan oleh ketiga anggota dan skenario rute utama dapat dicoba.
 
 ---
 
 ## Tahap 3 — Pengujian dan Finalisasi
 
-- [ ] **T-501** (ALL) ⛓ T-405 Jalankan seluruh skenario uji di bawah, isi kolom hasil aktual dan status, dan ambil screenshot.
-- [ ] **T-502** (pemilik file) ⛓ T-501 Perbaiki bug sesuai pemilik file, lalu uji ulang skenario yang gagal.
+- [ ] **T-501** (ALL; A3 mengoordinasikan) ⛓ T-405 Jalankan seluruh skenario uji di bawah, isi kolom hasil aktual dan status, dan ambil screenshot. A3 memastikan cakupan UI/integrasi, A1 memastikan kasus lokasi, A2 memastikan kasus jalur/rute.
+- [ ] **T-502** (pemilik file; A3 melacak) ⛓ T-501 Perbaiki bug sesuai pemilik file, catat task/PR yang terkait, lalu uji ulang skenario yang gagal.
 - [ ] **T-503** (ALL) ⛓ T-501 Petakan checklist PBO (`TASK.md` §9) ke lokasi kode memakai tabel `ARCHITECTURE.md` §11. Cantumkan nama class dan baris/method.
 - [ ] **T-504** (ALL) ⛓ T-502 Susun laporan: latar belakang, desain (class diagram dari `ARCHITECTURE.md` §5), implementasi, tabel pengujian, penjelasan konsep PBO.
 - [ ] **T-505** (ALL) ⛓ T-504 Susun slide presentasi.
 - [ ] **T-506** (ALL) ⛓ T-502 Rekam video demonstrasi: buka aplikasi, lihat daftar lokasi, cari rute berhasil, input kosong, rute tidak tersedia.
-- [ ] **T-507** (A3) ⛓ T-502 Finalisasi `README.md`, pastikan `main` bersih dan seluruh PR sudah merge.
+- [ ] **T-507** (A3, ketua) ⛓ T-502 Finalisasi `README.md`, pastikan seluruh PR sudah merge, branch dasar bersih, dan hasil verifikasi akhir dicatat.
 - [ ] **T-508** (ALL) Audit akhir kepemilikan: `git log --stat` per file. Tidak boleh ada file yang diubah oleh lebih dari satu anggota (kecuali dokumen bersama lewat PR yang disetujui).
 
 ---
@@ -143,15 +207,23 @@ Isi kolom hasil aktual, status, dan bukti selama T-501. Skenario 1–12 berasal 
 
 ## Definisi Selesai (ringkas)
 
-Per modul (`TASK.md` §10): file di lokasi yang benar, tidak ada error compile, method publik sesuai kontrak, validasi dasar ada, sudah diuji pemilik, sudah di-push, PR sudah dibuat.
+Per modul (`TASK.md` §10): file di lokasi yang benar, tidak ada error compile,
+method publik sesuai kontrak, validasi dasar ada, test pemilik lulus, PR sudah
+direview dan di-merge, serta hasilnya diverifikasi di branch dasar.
 
-Project selesai bila: aplikasi berjalan, pengguna bisa memilih awal dan tujuan, rute dan total jarak (atau pesan tidak tersedia) tampil, minimal 10 skenario sudah dijalankan dan dicatat, dan laporan, slide, serta video sudah ada.
+Project selesai bila: aplikasi berjalan, pengguna bisa memilih awal dan tujuan,
+rute dan total jarak (atau pesan tidak tersedia) tampil, minimal 10 skenario
+sudah dijalankan dan dicatat, seluruh PR sudah direview/di-merge, dan laporan,
+slide, serta video sudah ada.
 
 ---
 
 ## Catatan Kerja Tim
 
-- `git pull origin main` sebelum mulai bekerja. Branch dibuat dari `main` terbaru.
+- A1 dan A2 melaporkan progres, blocker, dan perubahan estimasi kepada A3 saat
+  check-in; A3 mencatat tindak lanjut dan pemiliknya.
+- `git pull origin main` sebelum mulai bekerja. Branch pribadi dibuat dari
+  `main` terbaru sebelum coding, mengikuti `README.md`.
 - Commit kecil dan sering. Push rutin. Jangan force push ke `main`.
 - Jangan menumpuk integrasi di hari terakhir.
 - Perubahan kontrak: umumkan di grup, ubah `ARCHITECTURE.md` §4 lewat PR, minta persetujuan semua anggota.
