@@ -13,9 +13,16 @@ public class NavigationGraph {
     }
 
     public void addPath(Path path) {
-        adjacency.computeIfAbsent(path.getFromId(), k -> new ArrayList<>()).add(path);
-        Path reverse = new Path(path.getToId(), path.getFromId(), path.getDistance());
-        adjacency.computeIfAbsent(path.getToId(), k -> new ArrayList<>()).add(reverse);
+        replaceBidirectional(path);
+    }
+
+    private void replaceBidirectional(Path path) {
+        List<Path> fromNeighbors = adjacency.computeIfAbsent(path.getFromId(), k -> new ArrayList<>());
+        List<Path> toNeighbors = adjacency.computeIfAbsent(path.getToId(), k -> new ArrayList<>());
+        fromNeighbors.removeIf(p -> p.getToId().equals(path.getToId()));
+        toNeighbors.removeIf(p -> p.getToId().equals(path.getFromId()));
+        fromNeighbors.add(path);
+        toNeighbors.add(new Path(path.getToId(), path.getFromId(), path.getDistance()));
     }
 
     public List<Path> getNeighbors(String locationId) {
