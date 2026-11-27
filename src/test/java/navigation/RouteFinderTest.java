@@ -1,7 +1,7 @@
 package navigation;
 
 import model.Building;
-import model.LocationManager;
+import manager.LocationManager;
 import model.Path;
 import model.Room;
 import model.Route;
