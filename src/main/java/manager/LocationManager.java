@@ -1,6 +1,12 @@
 package manager;
 
+import model.Location;
+
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 
 /**
@@ -18,6 +24,9 @@ public class LocationManager {
     public void addLocation(Location location) {
         if (location == null || location.getId().trim().isEmpty()) {
             throw new IllegalArgumentException("ID lokasi tidak boleh kosong atau hanya spasi.");
+        }
+        if (location.getName() == null || location.getName().trim().isEmpty()) {
+            throw new IllegalArgumentException("Nama lokasi tidak boleh kosong.");
         }
         if (locations.containsKey(location.getId())) {
             throw new IllegalArgumentException("ID " + location.getId() + " sudah ada.");
