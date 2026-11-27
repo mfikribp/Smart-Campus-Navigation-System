@@ -17,6 +17,6 @@ public class Building extends Location {
 
     @Override
     public String getLocationInfo() {
-        return "Gedung: " + name + ", " + floors + " lantai. " + (description != null ? description : "");
+        return getName() + ", " + floors + " lantai. ";
     }
 }
