@@ -1,3 +1,5 @@
+package manager;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.Assertions;
@@ -10,6 +12,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.TestInstance;
 
 import java.util.Optional;
+import java.util.List;
+import java.util.NoSuchElementException;
+
+import model.Building;
+import model.Location;
+import model.Room;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -46,7 +54,7 @@ public class LocationManagerTest {
     void s03_updateLocation() {
         Location loc1 = new Building("G01", "Gedung Rektorat", "3 lantai", 3);
         manager.addLocation(loc1);
-        Location loc2 = new Building("G01", "Gedung Rektorat", "Gedung Rektorat - baru", 3);
+        Location loc2 = new Building("G01", "Gedung Rektorat - baru", "3 lantai", 3);
         manager.updateLocation(loc2);
         Optional<Location> opt = manager.findById("G01");
         assertTrue(opt.isPresent());
@@ -78,7 +86,7 @@ public class LocationManagerTest {
     @Test
     void x02_updateUnknownId() {
         Location loc = new Building("G01", "Gedung Rektorat", "3 lantai", 3);
-        IllegalArgumentException ex = assertThrows(NoSuchElementException.class, () -> manager.updateLocation(loc));
+        NoSuchElementException ex = assertThrows(NoSuchElementException.class, () -> manager.updateLocation(loc));
         assertTrue(ex.getMessage().contains("tidak ditemukan"));
     }
 
