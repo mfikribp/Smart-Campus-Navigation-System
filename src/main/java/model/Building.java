@@ -8,6 +8,9 @@ public class Building extends Location {
 
     public Building(String id, String name, String description, int floors) {
         super(id, name, description);
+        if (floors < 1) {
+            throw new IllegalArgumentException("Jumlah lantai gedung minimal 1.");
+        }
         this.floors = floors;
     }
 
@@ -17,6 +20,9 @@ public class Building extends Location {
 
     @Override
     public String getLocationInfo() {
-        return getName() + ", " + floors + " lantai. ";
+        String desc = getDescription();
+        return desc.isEmpty()
+                ? "Gedung · " + floors + " lantai"
+                : "Gedung · " + floors + " lantai · " + desc;
     }
 }
