@@ -614,70 +614,93 @@ public class MapPanel extends JPanel {
 
     private static Map<String, BuildingAnchor> createBuildingAnchors() {
         Map<String, BuildingAnchor> anchors = new LinkedHashMap<>();
-        anchors.put("G01", new BuildingAnchor("Rektorat", 0.184, 0.285, 0.184, 0.185));
-        anchors.put("G02", new BuildingAnchor("Fak. Teknik", 0.708, 0.378, 0.708, 0.220));
-        anchors.put("G03", new BuildingAnchor("Perpustakaan", 0.446, 0.840, 0.446, 0.765));
-        anchors.put("G04", new BuildingAnchor("Kantin", 0.145, 0.780, 0.145, 0.785));
-        anchors.put("G05", new BuildingAnchor("GOR", 0.915, 0.875, 0.915, 0.875));
+        // Koordinat pin dikalibrasi ke peta campus-map.jpg yang baru
+        // Format: (label, pinX, pinY, labelX, labelY) — semua rasio 0.0–1.0
+        anchors.put("G01", new BuildingAnchor("Rektorat",    0.192, 0.257, 0.192, 0.157));
+        anchors.put("G02", new BuildingAnchor("Fak. Teknik", 0.679, 0.269, 0.679, 0.169));
+        anchors.put("G03", new BuildingAnchor("Perpustakaan",0.444, 0.729, 0.444, 0.629));
+        anchors.put("G04", new BuildingAnchor("Kantin",      0.164, 0.721, 0.164, 0.621));
+        anchors.put("G05", new BuildingAnchor("GOR",         0.874, 0.811, 0.874, 0.711));
         return Collections.unmodifiableMap(anchors);
     }
 
     private static Map<String, List<Point2D.Double>> createEdgeWaypoints() {
         Map<String, List<Point2D.Double>> edges = new LinkedHashMap<>();
 
+        // Semua jalur melewati central hub di tengah peta (~0.498, 0.500)
+        // Waypoints mengikuti jalan (garis krem) yang terlihat di peta
+
+        // G01 → G02 : diagonal kanan-atas → hub → diagonal kiri-atas
         edges.put("G01->G02", List.of(
-                pt(0.184, 0.285),
-                pt(0.184, 0.320),
-                pt(0.278, 0.320),
-                pt(0.278, 0.180),
-                pt(0.493, 0.180),
-                pt(0.493, 0.340),
-                pt(0.558, 0.340),
-                pt(0.558, 0.382),
-                pt(0.708, 0.382),
-                pt(0.708, 0.378)));
+                pt(0.192, 0.257),
+                pt(0.270, 0.330),
+                pt(0.370, 0.410),
+                pt(0.445, 0.470),
+                pt(0.498, 0.500),
+                pt(0.515, 0.460),
+                pt(0.555, 0.415),
+                pt(0.620, 0.340),
+                pt(0.679, 0.269)));
 
+        // G01 → G04 : diagonal kanan-bawah → hub → kiri-bawah
         edges.put("G01->G04", List.of(
-                pt(0.184, 0.285),
-                pt(0.184, 0.705),
-                pt(0.145, 0.705),
-                pt(0.145, 0.780)));
+                pt(0.192, 0.257),
+                pt(0.270, 0.330),
+                pt(0.370, 0.410),
+                pt(0.445, 0.470),
+                pt(0.498, 0.500),
+                pt(0.420, 0.525),
+                pt(0.330, 0.580),
+                pt(0.235, 0.650),
+                pt(0.164, 0.721)));
 
+        // G04 → G03 : kanan-atas → hub → bawah
         edges.put("G04->G03", List.of(
-                pt(0.145, 0.780),
-                pt(0.195, 0.765),
-                pt(0.365, 0.765),
-                pt(0.365, 0.840),
-                pt(0.446, 0.840)));
+                pt(0.164, 0.721),
+                pt(0.235, 0.650),
+                pt(0.330, 0.580),
+                pt(0.420, 0.525),
+                pt(0.498, 0.500),
+                pt(0.475, 0.535),
+                pt(0.456, 0.580),
+                pt(0.444, 0.650),
+                pt(0.444, 0.729)));
 
+        // G01 → G03 : diagonal → hub → bawah
         edges.put("G01->G03", List.of(
-                pt(0.184, 0.285),
-                pt(0.184, 0.325),
-                pt(0.272, 0.325),
-                pt(0.348, 0.392),
-                pt(0.415, 0.460),
-                pt(0.446, 0.515),
-                pt(0.446, 0.705),
-                pt(0.446, 0.840)));
+                pt(0.192, 0.257),
+                pt(0.270, 0.330),
+                pt(0.370, 0.410),
+                pt(0.445, 0.470),
+                pt(0.498, 0.500),
+                pt(0.475, 0.535),
+                pt(0.456, 0.580),
+                pt(0.444, 0.650),
+                pt(0.444, 0.729)));
 
+        // G02 → G03 : diagonal kiri → hub → bawah
         edges.put("G02->G03", List.of(
-                pt(0.708, 0.378),
-                pt(0.708, 0.765),
-                pt(0.585, 0.765),
-                pt(0.585, 0.840),
-                pt(0.446, 0.840)));
+                pt(0.679, 0.269),
+                pt(0.620, 0.340),
+                pt(0.555, 0.415),
+                pt(0.515, 0.460),
+                pt(0.498, 0.500),
+                pt(0.475, 0.535),
+                pt(0.456, 0.580),
+                pt(0.444, 0.650),
+                pt(0.444, 0.729)));
 
+        // G02 → G04 : diagonal kiri → hub → kiri-bawah
         edges.put("G02->G04", List.of(
-                pt(0.708, 0.378),
-                pt(0.708, 0.402),
-                pt(0.565, 0.388),
-                pt(0.510, 0.435),
-                pt(0.475, 0.455),
-                pt(0.415, 0.495),
-                pt(0.340, 0.562),
-                pt(0.245, 0.618),
-                pt(0.195, 0.705),
-                pt(0.145, 0.780)));
+                pt(0.679, 0.269),
+                pt(0.620, 0.340),
+                pt(0.555, 0.415),
+                pt(0.515, 0.460),
+                pt(0.498, 0.500),
+                pt(0.420, 0.525),
+                pt(0.330, 0.580),
+                pt(0.235, 0.650),
+                pt(0.164, 0.721)));
 
         return Collections.unmodifiableMap(edges);
     }
