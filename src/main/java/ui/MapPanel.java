@@ -76,6 +76,10 @@ public class MapPanel extends JPanel {
     private boolean darkTheme = true;
     private boolean showBuildingLabels = false;
 
+    // ── Alat bantu kalibrasi waypoint: Shift+klik di peta (Ctrl+Shift+klik = hapus titik) ──
+    private Rectangle2D.Double lastDrawRect;
+    private final List<Point2D.Double> debugPoints = new ArrayList<>(); // koordinat ternormalisasi kanvas
+
     public MapPanel() {
         this.mapImage = loadMapImage();
         setOpaque(false);
@@ -107,6 +111,10 @@ public class MapPanel extends JPanel {
         MouseAdapter mouseHandler = new MouseAdapter() {
             @Override
             public void mousePressed(MouseEvent e) {
+                if (e.isShiftDown() && lastDrawRect != null) {
+                    captureWaypoint(e);
+                    return;
+                }
                 Point p = e.getPoint();
                 if (resetBtnRect.contains(p)) {
                     resetView();
@@ -315,6 +323,7 @@ public class MapPanel extends JPanel {
                 frameRect.y + (frameRect.height * (1.0 - zoom) / 2.0) + panY,
                 frameRect.width * zoom,
                 frameRect.height * zoom);
+        lastDrawRect = drawRect;
 
         g2.drawImage(
                 mapImage,
@@ -328,6 +337,7 @@ public class MapPanel extends JPanel {
             drawBuildingLabels(g2, drawRect);
         }
         drawRoutePath(g2, drawRect);
+        drawDebugPoints(g2, drawRect);
         drawPins(g2, drawRect);
         drawFloatingControls(g2, frameRect);
 
@@ -482,6 +492,49 @@ public class MapPanel extends JPanel {
         g2.draw(path);
     }
 
+    /** Shift+klik: cetak baris pt(x, y) ke konsol dan tandai titiknya di peta. Ctrl+Shift+klik: hapus semua titik. */
+    private void captureWaypoint(MouseEvent e) {
+        if (e.isControlDown()) {
+            debugPoints.clear();
+            System.out.println("// --- titik waypoint dihapus ---");
+            repaint();
+            return;
+        }
+        double nx = (e.getX() - lastDrawRect.x) / lastDrawRect.width;
+        double ny = (e.getY() - lastDrawRect.y) / lastDrawRect.height;
+        debugPoints.add(new Point2D.Double(nx, ny));
+        double origX = (nx * 1280.0 - 36.0) / 648.0; // kebalikan dari mapX()
+        System.out.printf(java.util.Locale.US, "pt(%.3f, %.3f),%n", origX, ny);
+        repaint();
+    }
+
+    private void drawDebugPoints(Graphics2D g2, Rectangle2D.Double rect) {
+        if (debugPoints.isEmpty()) {
+            return;
+        }
+        Color debugColor = new Color(249, 115, 22, 220);
+        Path2D.Double trace = new Path2D.Double();
+        boolean first = true;
+        for (Point2D.Double p : debugPoints) {
+            double x = rect.x + p.x * rect.width;
+            double y = rect.y + p.y * rect.height;
+            if (first) {
+                trace.moveTo(x, y);
+                first = false;
+            } else {
+                trace.lineTo(x, y);
+            }
+        }
+        g2.setColor(debugColor);
+        g2.setStroke(new BasicStroke(1.5f));
+        g2.draw(trace);
+        for (Point2D.Double p : debugPoints) {
+            double x = rect.x + p.x * rect.width;
+            double y = rect.y + p.y * rect.height;
+            g2.fill(new Ellipse2D.Double(x - 3, y - 3, 6, 6));
+        }
+    }
+
     private void drawPins(Graphics2D g2, Rectangle2D.Double rect) {
         if (highlightedBuildingId != null
                 && !highlightedBuildingId.equals(startBuildingId)
@@ -580,6 +633,25 @@ public class MapPanel extends JPanel {
     }
 
     private static List<Point2D.Double> getSegmentPoints(String from, String to) {
+        List<Point2D.Double> drawn = drawnSegment(from, to);
+        if (drawn != null) {
+            return drawn;
+        }
+        // Belum ada waypoint khusus untuk pasangan ini: sambungkan edge yang sudah digambar
+        List<Point2D.Double> composed = composeViaDrawnEdges(from, to);
+        if (!composed.isEmpty()) {
+            return composed;
+        }
+        BuildingAnchor a = BUILDING_ANCHORS.get(from);
+        BuildingAnchor b = BUILDING_ANCHORS.get(to);
+        if (a != null && b != null) {
+            return List.of(new Point2D.Double(a.pinX, a.pinY), new Point2D.Double(b.pinX, b.pinY));
+        }
+        return Collections.emptyList();
+    }
+
+    /** Waypoint edge langsung (arah mana pun), atau null jika belum dibuat. */
+    private static List<Point2D.Double> drawnSegment(String from, String to) {
         List<Point2D.Double> direct = EDGE_WAYPOINTS.get(from + "->" + to);
         if (direct != null) {
             return direct;
@@ -590,12 +662,75 @@ public class MapPanel extends JPanel {
             Collections.reverse(flipped);
             return flipped;
         }
-        BuildingAnchor a = BUILDING_ANCHORS.get(from);
-        BuildingAnchor b = BUILDING_ANCHORS.get(to);
-        if (a != null && b != null) {
-            return List.of(new Point2D.Double(a.pinX, a.pinY), new Point2D.Double(b.pinX, b.pinY));
+        return null;
+    }
+
+    /** Jalur terpendek di antara edge yang sudah punya waypoint, disambung jadi satu garis mengikuti jalan. */
+    private static List<Point2D.Double> composeViaDrawnEdges(String from, String to) {
+        java.util.Set<String> ids = new java.util.LinkedHashSet<>();
+        for (String key : EDGE_WAYPOINTS.keySet()) {
+            String[] ab = key.split("->");
+            ids.add(ab[0]);
+            ids.add(ab[1]);
         }
-        return Collections.emptyList();
+        if (!ids.contains(from) || !ids.contains(to)) {
+            return Collections.emptyList();
+        }
+
+        Map<String, Double> dist = new java.util.HashMap<>();
+        Map<String, String> prev = new java.util.HashMap<>();
+        java.util.Set<String> done = new java.util.HashSet<>();
+        dist.put(from, 0.0);
+        while (true) {
+            String u = null;
+            for (String id : ids) {
+                if (!done.contains(id) && dist.containsKey(id) && (u == null || dist.get(id) < dist.get(u))) {
+                    u = id;
+                }
+            }
+            if (u == null || u.equals(to)) {
+                break;
+            }
+            done.add(u);
+            for (String v : ids) {
+                if (done.contains(v)) {
+                    continue;
+                }
+                List<Point2D.Double> seg = drawnSegment(u, v);
+                if (seg == null) {
+                    continue;
+                }
+                double nd = dist.get(u) + polylineLength(seg);
+                if (nd < dist.getOrDefault(v, Double.POSITIVE_INFINITY)) {
+                    dist.put(v, nd);
+                    prev.put(v, u);
+                }
+            }
+        }
+        if (!dist.containsKey(to)) {
+            return Collections.emptyList();
+        }
+
+        List<String> order = new ArrayList<>();
+        for (String at = to; at != null; at = prev.get(at)) {
+            order.add(at);
+        }
+        Collections.reverse(order);
+
+        List<Point2D.Double> result = new ArrayList<>();
+        for (int i = 0; i < order.size() - 1; i++) {
+            List<Point2D.Double> seg = drawnSegment(order.get(i), order.get(i + 1));
+            result.addAll(i == 0 ? seg : seg.subList(1, seg.size()));
+        }
+        return result;
+    }
+
+    private static double polylineLength(List<Point2D.Double> pts) {
+        double len = 0;
+        for (int i = 0; i + 1 < pts.size(); i++) {
+            len += Math.hypot((pts.get(i + 1).x - pts.get(i).x) * 1280.0, (pts.get(i + 1).y - pts.get(i).y) * 800.0);
+        }
+        return len;
     }
 
     private static BufferedImage loadMapImage() {
@@ -648,24 +783,101 @@ public class MapPanel extends JPanel {
 
         // Waypoints mengikuti jalur jalan aspal & plaza yang terlihat pada peta
         edges.put("G01->G02", List.of(
-                pt(0.160, 0.900),
-                pt(0.175, 0.860),
-                pt(0.268, 0.860),
-                pt(0.268, 0.785),
-                pt(0.235, 0.772),
-                pt(0.215, 0.725)));
+                pt(0.160, 0.900),   // pin Masjid (G01)
+                pt(0.141, 0.859),
+                pt(0.141, 0.841),
+                pt(0.143, 0.824),
+                pt(0.144, 0.793),
+                pt(0.147, 0.777),
+                pt(0.182, 0.774),
+                pt(0.210, 0.774),
+                pt(0.211, 0.762),
+                pt(0.206, 0.732),
+                pt(0.215, 0.725))); // pin Rektorat (G02)
+
+        edges.put("G01->G03", List.of(
+                pt(0.160, 0.900),   // pin Masjid (G01)
+                pt(0.157, 0.894),
+                pt(0.158, 0.858),
+                pt(0.158, 0.847),
+                pt(0.133, 0.848),
+                pt(0.107, 0.848),
+                pt(0.096, 0.838),
+                pt(0.100, 0.814),
+                pt(0.109, 0.792),
+                pt(0.120, 0.753),
+                pt(0.128, 0.724),
+                pt(0.139, 0.687),
+                pt(0.148, 0.655),
+                pt(0.150, 0.627),
+                pt(0.158, 0.613),
+                pt(0.174, 0.619),
+                pt(0.185, 0.622),
+                pt(0.193, 0.616),
+                pt(0.202, 0.616),
+                pt(0.235, 0.625))); // pin Faperta (G03)
+
+        edges.put("G01->G04", List.of(
+                pt(0.160, 0.900),   // pin Masjid (G01)
+                pt(0.157, 0.871),
+                pt(0.161, 0.846),
+                pt(0.135, 0.846),
+                pt(0.103, 0.848),
+                pt(0.094, 0.836),
+                pt(0.099, 0.810),
+                pt(0.109, 0.787),
+                pt(0.116, 0.767),
+                pt(0.125, 0.738),
+                pt(0.130, 0.713),
+                pt(0.137, 0.688),
+                pt(0.147, 0.642),
+                pt(0.152, 0.616),
+                pt(0.148, 0.609),
+                pt(0.130, 0.606),
+                pt(0.115, 0.600))); // pin Lab Biometrik (G04)
+            
+        edges.put("G01->G05", List.of(
+                pt(0.160, 0.900),   // pin Masjid (G01)
+                pt(0.154, 0.869),
+                pt(0.155, 0.844),
+                pt(0.134, 0.848),
+                pt(0.104, 0.849),
+                pt(0.095, 0.832),
+                pt(0.109, 0.799),
+                pt(0.120, 0.752),
+                pt(0.126, 0.721),
+                pt(0.119, 0.722),
+                pt(0.095, 0.719),
+                pt(0.088, 0.715))); // pin Powerhouse (G05)
 
         edges.put("G02->G05", List.of(
                 pt(0.215, 0.725),
-                pt(0.205, 0.772),
+                pt(0.206, 0.732),
+                pt(0.211, 0.762),
+                pt(0.210, 0.774),
                 pt(0.145, 0.772),
                 pt(0.125, 0.760),
                 pt(0.115, 0.735),
                 pt(0.092, 0.720)));
 
+        // Jalur langsung Rektorat -> Lab Biometrik lewat jalan barat (tanpa mampir Powerhouse/Faperta)
+        edges.put("G02->G04", List.of(
+                pt(0.215, 0.725),
+                pt(0.206, 0.732),
+                pt(0.211, 0.762),
+                pt(0.210, 0.774),
+                pt(0.145, 0.772),
+                pt(0.125, 0.760),
+                pt(0.115, 0.735),
+                pt(0.132, 0.670),
+                pt(0.148, 0.615),
+                pt(0.115, 0.600)));
+
         edges.put("G02->G03", List.of(
                 pt(0.215, 0.725),
-                pt(0.205, 0.772),
+                pt(0.206, 0.732),
+                pt(0.211, 0.762),
+                pt(0.210, 0.774),
                 pt(0.145, 0.772),
                 pt(0.125, 0.760),
                 pt(0.115, 0.735),

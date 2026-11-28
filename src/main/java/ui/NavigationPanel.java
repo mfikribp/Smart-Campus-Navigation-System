@@ -997,6 +997,25 @@ public class NavigationPanel extends JPanel {
             gBorder.dispose();
         }
         @Override public void paintCurrentValueBackground(Graphics g, Rectangle b, boolean f){}
+        @Override public void paintCurrentValue(Graphics g, Rectangle bounds, boolean hasFocus) {
+            Object selected = comboBox.getSelectedItem();
+            if (selected == null) return;
+
+            String label = selected instanceof LocItem item ? item.label : selected.toString();
+            Color foreground = selected instanceof LocItem item && item.location == null ? C[6] : C[5];
+            Graphics2D valueGraphics = (Graphics2D) g.create();
+            valueGraphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
+                    RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            valueGraphics.clip(bounds);
+            valueGraphics.setFont(comboBox.getFont());
+            valueGraphics.setColor(foreground);
+
+            FontMetrics metrics = valueGraphics.getFontMetrics();
+            int textX = bounds.x + 12;
+            int textY = bounds.y + (bounds.height - metrics.getHeight()) / 2 + metrics.getAscent();
+            valueGraphics.drawString(label, textX, textY);
+            valueGraphics.dispose();
+        }
     }
 
     private final class LocComboRenderer extends DefaultListCellRenderer {
