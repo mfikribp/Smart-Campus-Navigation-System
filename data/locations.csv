@@ -1,12 +1,14 @@
 id,type,name,description,floors,buildingId,roomType
-G01,BUILDING,Gedung Rektorat,3 lantai,3,,
-G02,BUILDING,Gedung Fakultas Teknik,4 lantai,4,,
-G03,BUILDING,Perpustakaan Pusat,3 lantai,3,,
-G04,BUILDING,Kantin Pusat,1 lantai,1,,
-G05,BUILDING,Gedung Olahraga,2 lantai,2,,
-R01,ROOM,Ruang Kelas A101,Ruang kuliah di Gedung G02,,G02,CLASSROOM
-R02,ROOM,Ruang Kelas A102,Ruang kuliah di Gedung G02,,G02,CLASSROOM
-R03,ROOM,Lab Komputer,Laboratorium komputer di Gedung G02,,G02,LABORATORY
-R04,ROOM,Lab Jaringan,Laboratorium jaringan di Gedung G02,,G02,LABORATORY
-R05,ROOM,Lab Multimedia,Laboratorium multimedia di Gedung G03,,G03,LABORATORY
-R06,ROOM,Ruang Kelas C101,Ruang kuliah di Gedung G01,,G01,CLASSROOM
+G01,BUILDING,Masjid,Masjid Kampus Unsil (Area Selatan),2,,
+G02,BUILDING,Rektorat,Gedung Rektorat Universitas Siliwangi,3,,
+G03,BUILDING,Faperta,Gedung Fakultas Pertanian,3,,
+G04,BUILDING,Lab Biometrik,Laboratorium Biometrik (Sisi Barat),2,,
+G05,BUILDING,Powerhouse,Unit Powerhouse & Kelistrikan Kampus,1,,
+G06,BUILDING,Data Center,Pusat Data & Server Kampus,2,,
+G07,BUILDING,GD Labtek 1,Gedung Laboratorium Teknik 1,3,,
+G08,BUILDING,Gedung Informatika Sisfor Data Sains,Gedung Informatika / Sistem Informasi / Data Sains,4,,
+G09,BUILDING,Gedung Sipil,Gedung Teknik Sipil,3,,
+G10,BUILDING,Labtek Sipil,Laboratorium Teknik Sipil,2,,
+G11,BUILDING,Gedung Elektro,Gedung Teknik Elektro,3,,
+G12,BUILDING,GD Labtek Elektro,Gedung Laboratorium Teknik Elektro,2,,
+G13,BUILDING,Rusunawa Unsil,Rumah Susun Sederhana Sewa Mahasiswa Unsil (Area Utara),4,,

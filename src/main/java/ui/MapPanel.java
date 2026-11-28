@@ -74,11 +74,13 @@ public class MapPanel extends JPanel {
     private Point dragStart;
     private int hoveredControl = 0; // 0=none, 1=reset, 2=zoomIn, 3=zoomOut
     private boolean darkTheme = true;
+    private boolean showBuildingLabels = false;
 
     public MapPanel() {
         this.mapImage = loadMapImage();
         setOpaque(false);
-        setPreferredSize(new Dimension(620, 360));
+        setPreferredSize(new Dimension(720, 450));
+        setMinimumSize(new Dimension(600, 380));
         this.animTimer = new Timer(40, event -> {
             boolean needsRepaint = false;
             if (activeBuildingPath.size() >= 2) {
@@ -322,7 +324,9 @@ public class MapPanel extends JPanel {
                 (int) Math.round(drawRect.height),
                 null);
 
-        drawBuildingLabels(g2, drawRect);
+        if (showBuildingLabels) {
+            drawBuildingLabels(g2, drawRect);
+        }
         drawRoutePath(g2, drawRect);
         drawPins(g2, drawRect);
         drawFloatingControls(g2, frameRect);
@@ -612,101 +616,172 @@ public class MapPanel extends JPanel {
         return null;
     }
 
+    private static BuildingAnchor anchor(String shortName, double origPinX, double origPinY, double origLabelX, double origLabelY) {
+        return new BuildingAnchor(shortName, mapX(origPinX), origPinY, mapX(origLabelX), origLabelY);
+    }
+
+    private static double mapX(double origX) {
+        return (36.0 + origX * 648.0) / 1280.0;
+    }
+
     private static Map<String, BuildingAnchor> createBuildingAnchors() {
         Map<String, BuildingAnchor> anchors = new LinkedHashMap<>();
-        // Koordinat pin dikalibrasi ke peta campus-map.jpg yang baru
-        // Format: (label, pinX, pinY, labelX, labelY) — semua rasio 0.0–1.0
-        anchors.put("G01", new BuildingAnchor("Rektorat",    0.192, 0.257, 0.192, 0.157));
-        anchors.put("G02", new BuildingAnchor("Fak. Teknik", 0.679, 0.269, 0.679, 0.169));
-        anchors.put("G03", new BuildingAnchor("Perpustakaan",0.444, 0.729, 0.444, 0.629));
-        anchors.put("G04", new BuildingAnchor("Kantin",      0.164, 0.721, 0.164, 0.621));
-        anchors.put("G05", new BuildingAnchor("GOR",         0.874, 0.811, 0.874, 0.711));
+        // Koordinat asal (peta 829x1024) otomatis dipetakan ke kanvas landscape 1280x800
+        anchors.put("G01", anchor("Masjid",               0.160, 0.900, 0.160, 0.855));
+        anchors.put("G02", anchor("Rektorat",             0.215, 0.725, 0.215, 0.680));
+        anchors.put("G03", anchor("Faperta",              0.235, 0.625, 0.235, 0.580));
+        anchors.put("G04", anchor("Lab Biometrik",        0.115, 0.600, 0.115, 0.555));
+        anchors.put("G05", anchor("Powerhouse",           0.088, 0.715, 0.110, 0.670));
+        anchors.put("G06", anchor("Data Center",          0.350, 0.425, 0.350, 0.380));
+        anchors.put("G07", anchor("GD Labtek 1",          0.425, 0.415, 0.425, 0.370));
+        anchors.put("G08", anchor("Gedung Informatika",   0.480, 0.440, 0.505, 0.395));
+        anchors.put("G09", anchor("Gedung Sipil",         0.495, 0.475, 0.540, 0.445));
+        anchors.put("G10", anchor("Labtek Sipil",         0.425, 0.525, 0.455, 0.565));
+        anchors.put("G11", anchor("Gedung Elektro",       0.310, 0.525, 0.310, 0.480));
+        anchors.put("G12", anchor("GD Labtek Elektro",    0.365, 0.470, 0.340, 0.435));
+        anchors.put("G13", anchor("Rusunawa Unsil",       0.395, 0.165, 0.395, 0.120));
         return Collections.unmodifiableMap(anchors);
     }
 
     private static Map<String, List<Point2D.Double>> createEdgeWaypoints() {
         Map<String, List<Point2D.Double>> edges = new LinkedHashMap<>();
 
-        // Semua jalur melewati central hub di tengah peta (~0.498, 0.500)
-        // Waypoints mengikuti jalan (garis krem) yang terlihat di peta
-
-        // G01 → G02 : diagonal kanan-atas → hub → diagonal kiri-atas
+        // Waypoints mengikuti jalur jalan aspal & plaza yang terlihat pada peta
         edges.put("G01->G02", List.of(
-                pt(0.192, 0.257),
-                pt(0.270, 0.330),
-                pt(0.370, 0.410),
-                pt(0.445, 0.470),
-                pt(0.498, 0.500),
-                pt(0.515, 0.460),
-                pt(0.555, 0.415),
-                pt(0.620, 0.340),
-                pt(0.679, 0.269)));
+                pt(0.160, 0.900),
+                pt(0.175, 0.860),
+                pt(0.268, 0.860),
+                pt(0.268, 0.785),
+                pt(0.235, 0.772),
+                pt(0.215, 0.725)));
 
-        // G01 → G04 : diagonal kanan-bawah → hub → kiri-bawah
-        edges.put("G01->G04", List.of(
-                pt(0.192, 0.257),
-                pt(0.270, 0.330),
-                pt(0.370, 0.410),
-                pt(0.445, 0.470),
-                pt(0.498, 0.500),
-                pt(0.420, 0.525),
-                pt(0.330, 0.580),
-                pt(0.235, 0.650),
-                pt(0.164, 0.721)));
+        edges.put("G02->G05", List.of(
+                pt(0.215, 0.725),
+                pt(0.205, 0.772),
+                pt(0.145, 0.772),
+                pt(0.125, 0.760),
+                pt(0.115, 0.735),
+                pt(0.092, 0.720)));
 
-        // G04 → G03 : kanan-atas → hub → bawah
-        edges.put("G04->G03", List.of(
-                pt(0.164, 0.721),
-                pt(0.235, 0.650),
-                pt(0.330, 0.580),
-                pt(0.420, 0.525),
-                pt(0.498, 0.500),
-                pt(0.475, 0.535),
-                pt(0.456, 0.580),
-                pt(0.444, 0.650),
-                pt(0.444, 0.729)));
-
-        // G01 → G03 : diagonal → hub → bawah
-        edges.put("G01->G03", List.of(
-                pt(0.192, 0.257),
-                pt(0.270, 0.330),
-                pt(0.370, 0.410),
-                pt(0.445, 0.470),
-                pt(0.498, 0.500),
-                pt(0.475, 0.535),
-                pt(0.456, 0.580),
-                pt(0.444, 0.650),
-                pt(0.444, 0.729)));
-
-        // G02 → G03 : diagonal kiri → hub → bawah
         edges.put("G02->G03", List.of(
-                pt(0.679, 0.269),
-                pt(0.620, 0.340),
-                pt(0.555, 0.415),
-                pt(0.515, 0.460),
-                pt(0.498, 0.500),
-                pt(0.475, 0.535),
-                pt(0.456, 0.580),
-                pt(0.444, 0.650),
-                pt(0.444, 0.729)));
+                pt(0.215, 0.725),
+                pt(0.205, 0.772),
+                pt(0.145, 0.772),
+                pt(0.125, 0.760),
+                pt(0.115, 0.735),
+                pt(0.132, 0.670),
+                pt(0.148, 0.615),
+                pt(0.180, 0.615),
+                pt(0.235, 0.625)));
 
-        // G02 → G04 : diagonal kiri → hub → kiri-bawah
-        edges.put("G02->G04", List.of(
-                pt(0.679, 0.269),
-                pt(0.620, 0.340),
-                pt(0.555, 0.415),
-                pt(0.515, 0.460),
-                pt(0.498, 0.500),
-                pt(0.420, 0.525),
-                pt(0.330, 0.580),
-                pt(0.235, 0.650),
-                pt(0.164, 0.721)));
+        edges.put("G03->G04", List.of(
+                pt(0.235, 0.625),
+                pt(0.180, 0.615),
+                pt(0.148, 0.615),
+                pt(0.115, 0.600)));
+
+        edges.put("G05->G04", List.of(
+                pt(0.092, 0.720),
+                pt(0.115, 0.735),
+                pt(0.132, 0.670),
+                pt(0.148, 0.615),
+                pt(0.115, 0.600)));
+
+        edges.put("G03->G11", List.of(
+                pt(0.235, 0.625),
+                pt(0.180, 0.615),
+                pt(0.148, 0.615),
+                pt(0.167, 0.560),
+                pt(0.185, 0.515),
+                pt(0.240, 0.545),
+                pt(0.275, 0.565),
+                pt(0.310, 0.525)));
+
+        edges.put("G04->G12", List.of(
+                pt(0.115, 0.600),
+                pt(0.148, 0.615),
+                pt(0.167, 0.560),
+                pt(0.185, 0.515),
+                pt(0.240, 0.545),
+                pt(0.275, 0.565),
+                pt(0.310, 0.525),
+                pt(0.340, 0.495),
+                pt(0.365, 0.470)));
+
+        edges.put("G11->G12", List.of(
+                pt(0.310, 0.525),
+                pt(0.340, 0.495),
+                pt(0.365, 0.470)));
+
+        edges.put("G11->G10", List.of(
+                pt(0.310, 0.525),
+                pt(0.275, 0.575),
+                pt(0.305, 0.595),
+                pt(0.355, 0.625),
+                pt(0.415, 0.575),
+                pt(0.425, 0.525)));
+
+        edges.put("G12->G06", List.of(
+                pt(0.365, 0.470),
+                pt(0.345, 0.445),
+                pt(0.350, 0.425)));
+
+        edges.put("G06->G07", List.of(
+                pt(0.350, 0.425),
+                pt(0.385, 0.395),
+                pt(0.425, 0.415)));
+
+        edges.put("G07->G08", List.of(
+                pt(0.425, 0.415),
+                pt(0.455, 0.425),
+                pt(0.480, 0.440)));
+
+        edges.put("G12->G08", List.of(
+                pt(0.365, 0.470),
+                pt(0.415, 0.445),
+                pt(0.480, 0.440)));
+
+        edges.put("G08->G09", List.of(
+                pt(0.480, 0.440),
+                pt(0.495, 0.475)));
+
+        edges.put("G09->G10", List.of(
+                pt(0.495, 0.475),
+                pt(0.515, 0.490),
+                pt(0.465, 0.530),
+                pt(0.425, 0.525)));
+
+        edges.put("G08->G10", List.of(
+                pt(0.480, 0.440),
+                pt(0.515, 0.485),
+                pt(0.465, 0.530),
+                pt(0.425, 0.525)));
+
+        edges.put("G06->G13", List.of(
+                pt(0.350, 0.425),
+                pt(0.385, 0.395),
+                pt(0.345, 0.365),
+                pt(0.305, 0.335),
+                pt(0.352, 0.268),
+                pt(0.398, 0.200),
+                pt(0.422, 0.165),
+                pt(0.395, 0.165)));
+
+        edges.put("G07->G13", List.of(
+                pt(0.425, 0.415),
+                pt(0.385, 0.395),
+                pt(0.345, 0.365),
+                pt(0.305, 0.335),
+                pt(0.352, 0.268),
+                pt(0.398, 0.200),
+                pt(0.422, 0.165),
+                pt(0.395, 0.165)));
 
         return Collections.unmodifiableMap(edges);
     }
 
-    private static Point2D.Double pt(double x, double y) {
-        return new Point2D.Double(x, y);
+    private static Point2D.Double pt(double origX, double origY) {
+        return new Point2D.Double(mapX(origX), origY);
     }
 
     private static final class BuildingAnchor {
