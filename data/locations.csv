@@ -3,7 +3,7 @@ G01,BUILDING,Gedung Rektorat,3 lantai,3,,
 G02,BUILDING,Gedung Fakultas Teknik,4 lantai,4,,
 G03,BUILDING,Perpustakaan Pusat,3 lantai,3,,
 G04,BUILDING,Kantin Pusat,1 lantai,1,,
-G05,BUILDING,Gedung Olahraga,2 lantai (tidak terhubung),2,,
+G05,BUILDING,Gedung Olahraga,2 lantai,2,,
 R01,ROOM,Ruang Kelas A101,Ruang kuliah di Gedung G02,,G02,CLASSROOM
 R02,ROOM,Ruang Kelas A102,Ruang kuliah di Gedung G02,,G02,CLASSROOM
 R03,ROOM,Lab Komputer,Laboratorium komputer di Gedung G02,,G02,LABORATORY
