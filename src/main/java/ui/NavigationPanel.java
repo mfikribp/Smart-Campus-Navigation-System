@@ -542,7 +542,7 @@ public class NavigationPanel extends JPanel {
             return "Gedung";
         }
         if (location instanceof Room room) {
-            return room.getType() == Room.Type.LABORATORY ? "Lab" : "Kelas";
+            return room.getType() == Room.RoomType.LABORATORY ? "Lab" : "Kelas";
         }
         return location.getClass().getSimpleName();
     }
@@ -574,7 +574,7 @@ public class NavigationPanel extends JPanel {
             PillLabel badge = new PillLabel(formatLocationType(location));
             if (location instanceof Building) {
                 badge.setColors(theme.buildingBadgeBg, theme.buildingBadgeFg, theme.buildingBadgeBg);
-            } else if (location instanceof Room room && room.getType() == Room.Type.LABORATORY) {
+            } else if (location instanceof Room room && room.getType() == Room.RoomType.LABORATORY) {
                 badge.setColors(theme.labBadgeBg, theme.labBadgeFg, theme.labBadgeBg);
             } else {
                 badge.setColors(theme.classroomBadgeBg, theme.classroomBadgeFg, theme.classroomBadgeBg);

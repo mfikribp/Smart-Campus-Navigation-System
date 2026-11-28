@@ -5,21 +5,20 @@ package model;
  */
 public class Room extends Location {
 
-    public enum Type { CLASSROOM, LABORATORY }
     public enum RoomType { CLASSROOM, LABORATORY }
 
     private final String buildingId;
-    private final Type type;
+    private final RoomType type;
 
     public Room(String id, String name, String description, String buildingId, RoomType type) {
         super(id, name, description);
-        this.buildingId = buildingId;
-        this.type = type == RoomType.LABORATORY ? Type.LABORATORY : Type.CLASSROOM;
-    }
-
-    public Room(String id, String name, String description, String buildingId, Type type) {
-        super(id, name, description);
-        this.buildingId = buildingId;
+        if (buildingId == null || buildingId.trim().isEmpty()) {
+            throw new IllegalArgumentException("ID gedung induk tidak boleh kosong.");
+        }
+        if (type == null) {
+            throw new IllegalArgumentException("Tipe ruangan tidak boleh kosong.");
+        }
+        this.buildingId = buildingId.trim();
         this.type = type;
     }
 
@@ -27,16 +26,15 @@ public class Room extends Location {
         return buildingId;
     }
 
-    public Type getType() {
+    public RoomType getType() {
         return type;
     }
 
     @Override
     public String getLocationInfo() {
-        String desc = getDescription() != null ? getDescription() : "";
-        if (type == Type.CLASSROOM) {
-            return "Ruang: " + getName() + ", tipe: CLASSROOM, gedung induk: " + buildingId;
-        }
-        return "Ruang: " + getName() + ", tipe: LABORATORY, gedung induk: " + buildingId;
+        String typeLabel = type == RoomType.LABORATORY ? "Laboratorium" : "Ruang Kelas";
+        String desc = getDescription();
+        String base = typeLabel + " · Gedung " + buildingId;
+        return desc.isEmpty() ? base : base + " · " + desc;
     }
 }

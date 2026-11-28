@@ -3,9 +3,9 @@ package manager;
 import model.Location;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 
@@ -19,17 +19,14 @@ public class LocationManager {
     }
 
     /**
-     * Tambah lokasi. IAE jika id null/spasi atau ID sudah ada.
+     * Tambah lokasi. IAE jika null atau ID sudah ada.
      */
     public void addLocation(Location location) {
-        if (location == null || location.getId().trim().isEmpty()) {
-            throw new IllegalArgumentException("ID lokasi tidak boleh kosong atau hanya spasi.");
-        }
-        if (location.getName() == null || location.getName().trim().isEmpty()) {
-            throw new IllegalArgumentException("Nama lokasi tidak boleh kosong.");
+        if (location == null) {
+            throw new IllegalArgumentException("Lokasi tidak boleh null.");
         }
         if (locations.containsKey(location.getId())) {
-            throw new IllegalArgumentException("ID " + location.getId() + " sudah ada.");
+            throw new IllegalArgumentException("Lokasi dengan ID " + location.getId() + " sudah ada.");
         }
         locations.put(location.getId(), location);
     }
@@ -38,9 +35,12 @@ public class LocationManager {
      * Update lokasi yang ada. NoSuchElementException jika ID tidak ada.
      */
     public void updateLocation(Location location) {
+        if (location == null) {
+            throw new IllegalArgumentException("Lokasi tidak boleh null.");
+        }
         Location current = locations.get(location.getId());
         if (current == null) {
-            throw new NoSuchElementException("ID " + location.getId() + " tidak ditemukan.");
+            throw new NoSuchElementException("Lokasi dengan ID " + location.getId() + " tidak ditemukan.");
         }
         current.setName(location.getName());
         current.setDescription(location.getDescription());
@@ -50,24 +50,26 @@ public class LocationManager {
      * Remove lokasi. true jika terhapus, false jika tidak ada.
      */
     public boolean removeLocation(String id) {
-        if (!locations.containsKey(id)) {
+        if (id == null) {
             return false;
         }
-        locations.remove(id);
-        return true;
+        return locations.remove(id) != null;
     }
 
     /**
      * FindById. Kosong (Optional.empty()) jika null/tidak ada.
      */
     public Optional<Location> findById(String id) {
-        return locations.containsKey(id) ? Optional.of(locations.get(id)) : Optional.empty();
+        if (id == null) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(locations.get(id));
     }
 
     /**
-     * GetAllLocations. Salinan tak bisa diubah.
+     * GetAllLocations. Salinan tak bisa diubah, urutan penambahan.
      */
     public List<Location> getAllLocations() {
-        return new ArrayList<>(locations.values());
+        return Collections.unmodifiableList(new ArrayList<>(locations.values()));
     }
 }

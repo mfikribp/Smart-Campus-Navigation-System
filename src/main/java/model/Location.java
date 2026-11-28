@@ -11,9 +11,15 @@ public abstract class Location {
     private String description;
 
     protected Location(String id, String name, String description) {
-        this.id = id;
-        this.name = name;
-        this.description = description;
+        if (id == null || id.trim().isEmpty()) {
+            throw new IllegalArgumentException("ID lokasi tidak boleh kosong atau hanya spasi.");
+        }
+        if (name == null || name.trim().isEmpty()) {
+            throw new IllegalArgumentException("Nama lokasi tidak boleh kosong atau hanya spasi.");
+        }
+        this.id = id.trim();
+        this.name = name.trim();
+        this.description = description != null ? description.trim() : "";
     }
 
     public String getId() {
@@ -29,11 +35,14 @@ public abstract class Location {
     }
 
     public void setName(String name) {
-        this.name = name;
+        if (name == null || name.trim().isEmpty()) {
+            throw new IllegalArgumentException("Nama lokasi tidak boleh kosong atau hanya spasi.");
+        }
+        this.name = name.trim();
     }
 
     public void setDescription(String description) {
-        this.description = description;
+        this.description = description != null ? description.trim() : "";
     }
 
     public abstract String getLocationInfo();
