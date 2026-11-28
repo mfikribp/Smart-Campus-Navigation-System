@@ -1,0 +1,704 @@
+package ui;
+
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Cursor;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.Point;
+import java.awt.RenderingHints;
+import java.awt.Shape;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Path2D;
+import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
+import java.awt.geom.RoundRectangle2D;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import javax.imageio.ImageIO;
+import javax.swing.JPanel;
+import javax.swing.Timer;
+
+import model.Location;
+import model.Room;
+
+/**
+ * Interactive campus map canvas with zoom/pan controls, hoverable glass controls,
+ * animated route flow, and smooth selection pulse.
+ */
+public class MapPanel extends JPanel {
+    private static final String RESOURCE_PATH = "/images/campus-map.jpg";
+    private static final Path FALLBACK_PATH = Path.of("src", "main", "resources", "images", "campus-map.jpg");
+
+    private static final Color ROUTE_OUTLINE = new Color(255, 255, 255, 230);
+    private static final Color ROUTE_PRIMARY = new Color(0x25, 0x63, 0xEB);
+    private static final Color ROUTE_FLOW = new Color(0x38, 0xBD, 0xF8, 225);
+    private static final Color START_PIN_COLOR = new Color(0x25, 0x63, 0xEB);
+    private static final Color DEST_PIN_COLOR = new Color(0xEF, 0x44, 0x44);
+    private static final Color SELECTED_PIN_COLOR = new Color(0x06, 0xB6, 0xD4);
+
+    private static final Map<String, BuildingAnchor> BUILDING_ANCHORS = createBuildingAnchors();
+    private static final Map<String, List<Point2D.Double>> EDGE_WAYPOINTS = createEdgeWaypoints();
+
+    private final BufferedImage mapImage;
+    private final Timer animTimer;
+
+    private final Rectangle2D.Double resetBtnRect = new Rectangle2D.Double();
+    private final Rectangle2D.Double zoomInBtnRect = new Rectangle2D.Double();
+    private final Rectangle2D.Double zoomOutBtnRect = new Rectangle2D.Double();
+
+    private List<String> activeBuildingPath = Collections.emptyList();
+    private String startBuildingId;
+    private String destinationBuildingId;
+    private String highlightedBuildingId;
+
+    private float dashPhase = 24f;
+    private float pulsePhase = 0f;
+    private double zoom = 1.0;
+    private double panX = 0.0;
+    private double panY = 0.0;
+    private Point dragStart;
+    private int hoveredControl = 0; // 0=none, 1=reset, 2=zoomIn, 3=zoomOut
+    private boolean darkTheme = true;
+
+    public MapPanel() {
+        this.mapImage = loadMapImage();
+        setOpaque(false);
+        setPreferredSize(new Dimension(620, 360));
+        this.animTimer = new Timer(40, event -> {
+            boolean needsRepaint = false;
+            if (activeBuildingPath.size() >= 2) {
+                dashPhase -= 1.5f;
+                if (dashPhase < 0f) {
+                    dashPhase += 24f;
+                }
+                needsRepaint = true;
+            }
+            if (highlightedBuildingId != null || startBuildingId != null || destinationBuildingId != null) {
+                pulsePhase = (pulsePhase + 0.09f) % (float) (Math.PI * 2.0);
+                needsRepaint = true;
+            }
+            if (needsRepaint) {
+                repaint();
+            }
+        });
+        this.animTimer.setCoalesce(true);
+
+        registerInteractions();
+    }
+
+    private void registerInteractions() {
+        MouseAdapter mouseHandler = new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                Point p = e.getPoint();
+                if (resetBtnRect.contains(p)) {
+                    resetView();
+                    return;
+                }
+                if (zoomInBtnRect.contains(p)) {
+                    adjustZoom(0.25);
+                    return;
+                }
+                if (zoomOutBtnRect.contains(p)) {
+                    adjustZoom(-0.25);
+                    return;
+                }
+                if (zoom > 1.0) {
+                    dragStart = p;
+                    setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
+                }
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                dragStart = null;
+                updateHoverControl(e.getPoint());
+            }
+
+            @Override
+            public void mouseDragged(MouseEvent e) {
+                if (dragStart != null && zoom > 1.0) {
+                    int dx = e.getX() - dragStart.x;
+                    int dy = e.getY() - dragStart.y;
+                    dragStart = e.getPoint();
+                    panX += dx;
+                    panY += dy;
+                    clampPan();
+                    repaint();
+                }
+            }
+
+            @Override
+            public void mouseMoved(MouseEvent e) {
+                updateHoverControl(e.getPoint());
+            }
+
+            @Override
+            public void mouseExited(MouseEvent e) {
+                if (hoveredControl != 0) {
+                    hoveredControl = 0;
+                    setCursor(Cursor.getDefaultCursor());
+                    repaint();
+                }
+            }
+        };
+
+        addMouseListener(mouseHandler);
+        addMouseMotionListener(mouseHandler);
+        addMouseWheelListener(e -> adjustZoom(e.getWheelRotation() < 0 ? 0.15 : -0.15));
+    }
+
+    private void updateHoverControl(Point p) {
+        int next = 0;
+        if (resetBtnRect.contains(p)) {
+            next = 1;
+        } else if (zoomInBtnRect.contains(p)) {
+            next = 2;
+        } else if (zoomOutBtnRect.contains(p)) {
+            next = 3;
+        }
+        if (next != hoveredControl) {
+            hoveredControl = next;
+            repaint();
+        }
+        if (next != 0) {
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        } else if (zoom > 1.0) {
+            setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
+        } else {
+            setCursor(Cursor.getDefaultCursor());
+        }
+    }
+
+    private void adjustZoom(double delta) {
+        double nextZoom = Math.max(1.0, Math.min(2.4, zoom + delta));
+        if (Math.abs(nextZoom - zoom) < 0.001) {
+            return;
+        }
+        zoom = nextZoom;
+        if (zoom <= 1.01) {
+            zoom = 1.0;
+            panX = 0;
+            panY = 0;
+        } else {
+            clampPan();
+        }
+        repaint();
+    }
+
+    private void resetView() {
+        zoom = 1.0;
+        panX = 0;
+        panY = 0;
+        repaint();
+    }
+
+    private void clampPan() {
+        double maxPanX = getWidth() * (zoom - 1.0) * 0.55;
+        double maxPanY = getHeight() * (zoom - 1.0) * 0.55;
+        panX = Math.max(-maxPanX, Math.min(maxPanX, panX));
+        panY = Math.max(-maxPanY, Math.min(maxPanY, panY));
+    }
+
+    public void setDarkTheme(boolean darkTheme) {
+        this.darkTheme = darkTheme;
+        repaint();
+    }
+
+    public void showRoute(List<Location> routeLocations) {
+        if (routeLocations == null || routeLocations.isEmpty()) {
+            clearRoute();
+            return;
+        }
+        List<String> collapsed = new ArrayList<>();
+        for (Location location : routeLocations) {
+            String buildingId = resolveBuildingId(location);
+            if (buildingId != null && (collapsed.isEmpty() || !collapsed.get(collapsed.size() - 1).equals(buildingId))) {
+                collapsed.add(buildingId);
+            }
+        }
+        if (collapsed.isEmpty()) {
+            clearRoute();
+            return;
+        }
+        this.activeBuildingPath = collapsed;
+        this.startBuildingId = collapsed.get(0);
+        this.destinationBuildingId = collapsed.get(collapsed.size() - 1);
+        this.highlightedBuildingId = null;
+        this.pulsePhase = 0f;
+        animTimer.start();
+        repaint();
+    }
+
+    public void showEndpointsOnly(Location start, Location destination) {
+        this.activeBuildingPath = Collections.emptyList();
+        this.startBuildingId = resolveBuildingId(start);
+        this.destinationBuildingId = resolveBuildingId(destination);
+        this.highlightedBuildingId = null;
+        this.pulsePhase = 0f;
+        animTimer.start();
+        repaint();
+    }
+
+    public void highlightLocation(Location location) {
+        this.highlightedBuildingId = resolveBuildingId(location);
+        this.pulsePhase = 0f;
+        if (this.highlightedBuildingId != null) {
+            animTimer.start();
+        }
+        repaint();
+    }
+
+    public void clearRoute() {
+        this.activeBuildingPath = Collections.emptyList();
+        this.startBuildingId = null;
+        this.destinationBuildingId = null;
+        if (highlightedBuildingId == null) {
+            animTimer.stop();
+        }
+        repaint();
+    }
+
+    @Override
+    protected void paintComponent(Graphics g) {
+        super.paintComponent(g);
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+
+        int panelW = getWidth();
+        int panelH = getHeight();
+        if (panelW <= 0 || panelH <= 0) {
+            g2.dispose();
+            return;
+        }
+
+        if (mapImage == null) {
+            drawMissingImageFallback(g2, panelW, panelH);
+            g2.dispose();
+            return;
+        }
+
+        Rectangle2D.Double frameRect = computeContainRect(panelW - 4, panelH - 4, mapImage.getWidth(), mapImage.getHeight());
+        frameRect.x += 2;
+        frameRect.y += 2;
+
+        // Subtle cyan/blue ambient glow behind map frame
+        g2.setColor(darkTheme ? new Color(6, 182, 212, 34) : new Color(37, 99, 235, 28));
+        g2.setStroke(new BasicStroke(6f));
+        g2.draw(new RoundRectangle2D.Double(frameRect.x, frameRect.y, frameRect.width, frameRect.height, 18, 18));
+
+        Shape previousClip = g2.getClip();
+        RoundRectangle2D.Double clipShape = new RoundRectangle2D.Double(
+                frameRect.x, frameRect.y, frameRect.width, frameRect.height, 16, 16);
+        g2.setClip(clipShape);
+
+        Rectangle2D.Double drawRect = new Rectangle2D.Double(
+                frameRect.x + (frameRect.width * (1.0 - zoom) / 2.0) + panX,
+                frameRect.y + (frameRect.height * (1.0 - zoom) / 2.0) + panY,
+                frameRect.width * zoom,
+                frameRect.height * zoom);
+
+        g2.drawImage(
+                mapImage,
+                (int) Math.round(drawRect.x),
+                (int) Math.round(drawRect.y),
+                (int) Math.round(drawRect.width),
+                (int) Math.round(drawRect.height),
+                null);
+
+        drawBuildingLabels(g2, drawRect);
+        drawRoutePath(g2, drawRect);
+        drawPins(g2, drawRect);
+        drawFloatingControls(g2, frameRect);
+
+        g2.setClip(previousClip);
+        g2.setColor(darkTheme ? new Color(103, 232, 249, 95) : new Color(59, 130, 246, 85));
+        g2.setStroke(new BasicStroke(1.4f));
+        g2.draw(new RoundRectangle2D.Double(frameRect.x, frameRect.y, frameRect.width - 1, frameRect.height - 1, 16, 16));
+        g2.dispose();
+    }
+
+    private void drawFloatingControls(Graphics2D g2, Rectangle2D.Double frameRect) {
+        double btnSize = 30;
+        double margin = 12;
+        double rightX = frameRect.x + frameRect.width - margin - btnSize;
+
+        // Top-right reset/center compass button
+        resetBtnRect.setRect(rightX, frameRect.y + margin, btnSize, btnSize);
+        drawGlassControlButton(g2, resetBtnRect, hoveredControl == 1, true, null);
+
+        // Bottom-right zoom +/- pill
+        double bottomY = frameRect.y + frameRect.height - margin - (btnSize * 2 + 4);
+        zoomInBtnRect.setRect(rightX, bottomY, btnSize, btnSize);
+        zoomOutBtnRect.setRect(rightX, bottomY + btnSize + 4, btnSize, btnSize);
+        drawGlassControlButton(g2, zoomInBtnRect, hoveredControl == 2, false, "+");
+        drawGlassControlButton(g2, zoomOutBtnRect, hoveredControl == 3, false, "−");
+    }
+
+    private void drawGlassControlButton(Graphics2D g2, Rectangle2D.Double r, boolean hovered, boolean compass, String label) {
+        Color bg = hovered ? new Color(15, 23, 42, 225) : new Color(15, 23, 42, 175);
+        Color border = hovered ? new Color(34, 211, 238, 190) : new Color(255, 255, 255, 75);
+
+        g2.setColor(bg);
+        g2.fill(new RoundRectangle2D.Double(r.x, r.y, r.width, r.height, 10, 10));
+        g2.setColor(border);
+        g2.setStroke(new BasicStroke(1.1f));
+        g2.draw(new RoundRectangle2D.Double(r.x, r.y, r.width, r.height, 10, 10));
+
+        g2.setColor(Color.WHITE);
+        if (compass) {
+            double cx = r.getCenterX();
+            double cy = r.getCenterY();
+            Path2D.Double arrow = new Path2D.Double();
+            arrow.moveTo(cx + 6, cy - 6);
+            arrow.lineTo(cx - 6, cy - 1);
+            arrow.lineTo(cx - 1, cy + 1);
+            arrow.lineTo(cx + 1, cy + 6);
+            arrow.closePath();
+            g2.fill(arrow);
+        } else if (label != null) {
+            g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 16));
+            FontMetrics fm = g2.getFontMetrics();
+            int tx = (int) Math.round(r.x + (r.width - fm.stringWidth(label)) / 2.0);
+            int ty = (int) Math.round(r.y + ((r.height - fm.getHeight()) / 2.0) + fm.getAscent());
+            g2.drawString(label, tx, ty);
+        }
+    }
+
+    private void drawBuildingLabels(Graphics2D g2, Rectangle2D.Double rect) {
+        Font labelFont = new Font(Font.SANS_SERIF, Font.BOLD, Math.max(10, (int) Math.round(rect.height * 0.025)));
+        g2.setFont(labelFont);
+        FontMetrics fm = g2.getFontMetrics();
+
+        for (Map.Entry<String, BuildingAnchor> entry : BUILDING_ANCHORS.entrySet()) {
+            String id = entry.getKey();
+            BuildingAnchor anchor = entry.getValue();
+            double cx = rect.x + anchor.labelX * rect.width;
+            double cy = rect.y + anchor.labelY * rect.height;
+
+            String text = id + " · " + anchor.shortName;
+            int textW = fm.stringWidth(text);
+            int padX = 9;
+            int padY = 4;
+            int boxW = textW + padX * 2;
+            int boxH = fm.getHeight() + padY;
+            double bx = cx - boxW / 2.0;
+            double by = cy - boxH / 2.0;
+
+            boolean isStart = id.equals(startBuildingId);
+            boolean isDest = id.equals(destinationBuildingId);
+            boolean isSelected = id.equals(highlightedBuildingId);
+
+            Color pillBg = isStart || isDest || isSelected
+                    ? new Color(11, 20, 42, 230)
+                    : new Color(255, 255, 255, 220);
+            Color pillFg = isStart || isDest || isSelected
+                    ? Color.WHITE
+                    : new Color(0x0F, 0x17, 0x2A);
+            Color pillBorder = isStart || isDest || isSelected
+                    ? new Color(34, 211, 238, 190)
+                    : new Color(15, 23, 42, 35);
+
+            g2.setColor(pillBg);
+            g2.fill(new RoundRectangle2D.Double(bx, by, boxW, boxH, boxH, boxH));
+            g2.setColor(pillBorder);
+            g2.setStroke(new BasicStroke(1.1f));
+            g2.draw(new RoundRectangle2D.Double(bx, by, boxW, boxH, boxH, boxH));
+
+            g2.setColor(pillFg);
+            int textX = (int) Math.round(bx + padX);
+            int textY = (int) Math.round(by + ((boxH - fm.getHeight()) / 2.0) + fm.getAscent());
+            g2.drawString(text, textX, textY);
+        }
+    }
+
+    private void drawRoutePath(Graphics2D g2, Rectangle2D.Double rect) {
+        if (activeBuildingPath.size() < 2) {
+            return;
+        }
+
+        List<Point2D.Double> polyline = new ArrayList<>();
+        for (int i = 0; i < activeBuildingPath.size() - 1; i++) {
+            String from = activeBuildingPath.get(i);
+            String to = activeBuildingPath.get(i + 1);
+            List<Point2D.Double> segment = getSegmentPoints(from, to);
+            for (int j = 0; j < segment.size(); j++) {
+                if (i > 0 && j == 0) {
+                    continue;
+                }
+                Point2D.Double norm = segment.get(j);
+                polyline.add(new Point2D.Double(rect.x + norm.x * rect.width, rect.y + norm.y * rect.height));
+            }
+        }
+
+        if (polyline.size() < 2) {
+            return;
+        }
+
+        Path2D.Double path = new Path2D.Double();
+        path.moveTo(polyline.get(0).x, polyline.get(0).y);
+        for (int i = 1; i < polyline.size(); i++) {
+            path.lineTo(polyline.get(i).x, polyline.get(i).y);
+        }
+
+        float baseWidth = Math.max(4.0f, (float) (rect.height * 0.012));
+
+        g2.setColor(ROUTE_OUTLINE);
+        g2.setStroke(new BasicStroke(baseWidth + 4.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g2.draw(path);
+
+        g2.setColor(ROUTE_PRIMARY);
+        g2.setStroke(new BasicStroke(baseWidth, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g2.draw(path);
+
+        g2.setColor(ROUTE_FLOW);
+        g2.setStroke(new BasicStroke(
+                Math.max(2.0f, baseWidth * 0.45f),
+                BasicStroke.CAP_ROUND,
+                BasicStroke.JOIN_ROUND,
+                10f,
+                new float[] { 8f, 16f },
+                dashPhase));
+        g2.draw(path);
+    }
+
+    private void drawPins(Graphics2D g2, Rectangle2D.Double rect) {
+        if (highlightedBuildingId != null
+                && !highlightedBuildingId.equals(startBuildingId)
+                && !highlightedBuildingId.equals(destinationBuildingId)) {
+            drawPinForBuilding(g2, rect, highlightedBuildingId, SELECTED_PIN_COLOR, true);
+        }
+
+        if (startBuildingId != null && startBuildingId.equals(destinationBuildingId)) {
+            drawPinForBuilding(g2, rect, startBuildingId, DEST_PIN_COLOR, true);
+            return;
+        }
+
+        if (startBuildingId != null) {
+            drawPinForBuilding(g2, rect, startBuildingId, START_PIN_COLOR, true);
+        }
+        if (destinationBuildingId != null) {
+            drawPinForBuilding(g2, rect, destinationBuildingId, DEST_PIN_COLOR, true);
+        }
+    }
+
+    private void drawPinForBuilding(Graphics2D g2, Rectangle2D.Double rect, String buildingId, Color pinColor, boolean pulse) {
+        BuildingAnchor anchor = BUILDING_ANCHORS.get(buildingId);
+        if (anchor == null) {
+            return;
+        }
+        double px = rect.x + anchor.pinX * rect.width;
+        double py = rect.y + anchor.pinY * rect.height;
+        double radius = Math.max(7.0, rect.height * 0.022);
+
+        if (pulse) {
+            double wave = (Math.sin(pulsePhase) + 1.0) * 0.5;
+            double ringR = radius * (1.1 + wave * 0.9);
+            int alpha = (int) Math.round((1.0 - wave) * 140);
+            g2.setColor(new Color(pinColor.getRed(), pinColor.getGreen(), pinColor.getBlue(), alpha));
+            g2.setStroke(new BasicStroke(2.0f));
+            g2.draw(new Ellipse2D.Double(px - ringR, py - ringR * 0.45, ringR * 2.0, ringR * 0.9));
+        }
+
+        g2.setColor(new Color(0, 0, 0, 60));
+        g2.fill(new Ellipse2D.Double(px - radius * 0.6, py - radius * 0.25, radius * 1.2, radius * 0.5));
+
+        double headCenterY = py - radius * 1.45;
+        Path2D.Double pin = new Path2D.Double();
+        pin.moveTo(px, py);
+        pin.curveTo(px - radius * 0.9, py - radius * 0.65,
+                px - radius, headCenterY + radius * 0.2,
+                px - radius, headCenterY);
+        pin.curveTo(px - radius, headCenterY - radius * 0.85,
+                px - radius * 0.45, headCenterY - radius * 1.0,
+                px, headCenterY - radius * 1.0);
+        pin.curveTo(px + radius * 0.45, headCenterY - radius * 1.0,
+                px + radius, headCenterY - radius * 0.85,
+                px + radius, headCenterY);
+        pin.curveTo(px + radius, headCenterY + radius * 0.2,
+                px + radius * 0.9, py - radius * 0.65,
+                px, py);
+        pin.closePath();
+
+        g2.setColor(pinColor);
+        g2.fill(pin);
+        g2.setColor(Color.WHITE);
+        g2.setStroke(new BasicStroke(1.6f));
+        g2.draw(pin);
+
+        double dotR = radius * 0.38;
+        g2.fill(new Ellipse2D.Double(px - dotR, headCenterY - dotR, dotR * 2, dotR * 2));
+    }
+
+    private void drawMissingImageFallback(Graphics2D g2, int w, int h) {
+        g2.setColor(darkTheme ? new Color(15, 23, 42, 180) : new Color(226, 232, 240, 180));
+        g2.fillRoundRect(0, 0, w - 1, h - 1, 16, 16);
+        g2.setColor(darkTheme ? new Color(220, 227, 236) : new Color(51, 65, 85));
+        g2.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
+        String msg = "Gambar peta tidak ditemukan (" + RESOURCE_PATH + ")";
+        FontMetrics fm = g2.getFontMetrics();
+        g2.drawString(msg, (w - fm.stringWidth(msg)) / 2, (h + fm.getAscent()) / 2);
+    }
+
+    private static Rectangle2D.Double computeContainRect(int panelW, int panelH, int imgW, int imgH) {
+        double scale = Math.min((double) panelW / imgW, (double) panelH / imgH);
+        double drawW = imgW * scale;
+        double drawH = imgH * scale;
+        double x = (panelW - drawW) / 2.0;
+        double y = (panelH - drawH) / 2.0;
+        return new Rectangle2D.Double(x, y, drawW, drawH);
+    }
+
+    private static String resolveBuildingId(Location location) {
+        if (location == null) {
+            return null;
+        }
+        if (location instanceof Room room) {
+            return room.getBuildingId();
+        }
+        return location.getId();
+    }
+
+    private static List<Point2D.Double> getSegmentPoints(String from, String to) {
+        List<Point2D.Double> direct = EDGE_WAYPOINTS.get(from + "->" + to);
+        if (direct != null) {
+            return direct;
+        }
+        List<Point2D.Double> reverse = EDGE_WAYPOINTS.get(to + "->" + from);
+        if (reverse != null) {
+            List<Point2D.Double> flipped = new ArrayList<>(reverse);
+            Collections.reverse(flipped);
+            return flipped;
+        }
+        BuildingAnchor a = BUILDING_ANCHORS.get(from);
+        BuildingAnchor b = BUILDING_ANCHORS.get(to);
+        if (a != null && b != null) {
+            return List.of(new Point2D.Double(a.pinX, a.pinY), new Point2D.Double(b.pinX, b.pinY));
+        }
+        return Collections.emptyList();
+    }
+
+    private static BufferedImage loadMapImage() {
+        try (InputStream stream = MapPanel.class.getResourceAsStream(RESOURCE_PATH)) {
+            if (stream != null) {
+                return ImageIO.read(stream);
+            }
+        } catch (IOException ignored) {
+            // Fall through to filesystem fallback
+        }
+        try {
+            if (Files.exists(FALLBACK_PATH)) {
+                return ImageIO.read(FALLBACK_PATH.toFile());
+            }
+        } catch (IOException ignored) {
+            // Return null so fallback message is drawn
+        }
+        return null;
+    }
+
+    private static Map<String, BuildingAnchor> createBuildingAnchors() {
+        Map<String, BuildingAnchor> anchors = new LinkedHashMap<>();
+        anchors.put("G01", new BuildingAnchor("Rektorat", 0.184, 0.285, 0.184, 0.185));
+        anchors.put("G02", new BuildingAnchor("Fak. Teknik", 0.708, 0.378, 0.708, 0.220));
+        anchors.put("G03", new BuildingAnchor("Perpustakaan", 0.446, 0.840, 0.446, 0.765));
+        anchors.put("G04", new BuildingAnchor("Kantin", 0.145, 0.780, 0.145, 0.785));
+        anchors.put("G05", new BuildingAnchor("GOR", 0.915, 0.875, 0.915, 0.875));
+        return Collections.unmodifiableMap(anchors);
+    }
+
+    private static Map<String, List<Point2D.Double>> createEdgeWaypoints() {
+        Map<String, List<Point2D.Double>> edges = new LinkedHashMap<>();
+
+        edges.put("G01->G02", List.of(
+                pt(0.184, 0.285),
+                pt(0.184, 0.320),
+                pt(0.278, 0.320),
+                pt(0.278, 0.180),
+                pt(0.493, 0.180),
+                pt(0.493, 0.340),
+                pt(0.558, 0.340),
+                pt(0.558, 0.382),
+                pt(0.708, 0.382),
+                pt(0.708, 0.378)));
+
+        edges.put("G01->G04", List.of(
+                pt(0.184, 0.285),
+                pt(0.184, 0.705),
+                pt(0.145, 0.705),
+                pt(0.145, 0.780)));
+
+        edges.put("G04->G03", List.of(
+                pt(0.145, 0.780),
+                pt(0.195, 0.765),
+                pt(0.365, 0.765),
+                pt(0.365, 0.840),
+                pt(0.446, 0.840)));
+
+        edges.put("G01->G03", List.of(
+                pt(0.184, 0.285),
+                pt(0.184, 0.325),
+                pt(0.272, 0.325),
+                pt(0.348, 0.392),
+                pt(0.415, 0.460),
+                pt(0.446, 0.515),
+                pt(0.446, 0.705),
+                pt(0.446, 0.840)));
+
+        edges.put("G02->G03", List.of(
+                pt(0.708, 0.378),
+                pt(0.708, 0.765),
+                pt(0.585, 0.765),
+                pt(0.585, 0.840),
+                pt(0.446, 0.840)));
+
+        edges.put("G02->G04", List.of(
+                pt(0.708, 0.378),
+                pt(0.708, 0.402),
+                pt(0.565, 0.388),
+                pt(0.510, 0.435),
+                pt(0.475, 0.455),
+                pt(0.415, 0.495),
+                pt(0.340, 0.562),
+                pt(0.245, 0.618),
+                pt(0.195, 0.705),
+                pt(0.145, 0.780)));
+
+        return Collections.unmodifiableMap(edges);
+    }
+
+    private static Point2D.Double pt(double x, double y) {
+        return new Point2D.Double(x, y);
+    }
+
+    private static final class BuildingAnchor {
+        private final String shortName;
+        private final double pinX;
+        private final double pinY;
+        private final double labelX;
+        private final double labelY;
+
+        private BuildingAnchor(String shortName, double pinX, double pinY, double labelX, double labelY) {
+            this.shortName = shortName;
+            this.pinX = pinX;
+            this.pinY = pinY;
+            this.labelX = labelX;
+            this.labelY = labelY;
+        }
+    }
+}
