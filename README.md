@@ -63,7 +63,7 @@ semua perintah proyek dari folder root repository yang berisi `pom.xml`.
 Buka PowerShell di folder root repository, lalu jalankan:
 
 ```powershell
-mvn exec:java
+mvn compile exec:java
 ```
 
 Jendela Smart Campus Navigation akan terbuka. Biarkan terminal tetap berjalan
@@ -95,7 +95,7 @@ Perintah ini bukan pengganti `mvn clean test` untuk pemeriksaan sebelum push.
 
 ## Uji GUI manual
 
-Setelah automated test lulus, jalankan aplikasi dengan `mvn exec:java`, lalu
+Setelah automated test lulus, jalankan aplikasi dengan `mvn compile exec:java`, lalu
 periksa skenario berikut. Catat hasil aktual dan ambil screenshot sebagai bukti
 uji bila diperlukan untuk laporan/demo.
 
@@ -144,13 +144,15 @@ git switch main
 git pull origin main
 ```
 
-Buat branch dengan nama masing-masing sebelum mengubah file. Contoh:
+Setelah branch dasar terbaru aktif, buat branch pribadi sebelum mengubah file.
+Pilih dan jalankan **satu** perintah yang sesuai dengan nama anggota (jangan
+jalankan semua contoh):
 
 ```powershell
 git switch -c fikri
 ```
 
-Untuk anggota lain, gunakan nama sendiri:
+Atau untuk anggota lain:
 
 ```powershell
 git switch -c febri
@@ -160,8 +162,14 @@ git switch -c febri
 git switch -c satria
 ```
 
-Ganti `main` jika nama branch dasar repository berbeda. Jika branch pribadi
-sudah pernah dibuat, pindah ke branch itu dengan `git switch <nama-branch>`
+Periksa bahwa branch yang aktif benar sebelum mulai coding:
+
+```powershell
+git branch --show-current
+```
+
+Ganti `main` pada langkah sebelumnya jika nama branch dasar repository berbeda.
+Jika branch pribadi sudah pernah dibuat, gunakan `git switch <nama-branch>`
 (jangan membuat ulang dengan `-c`).
 
 ### Wajib dilakukan sebelum push
@@ -188,7 +196,7 @@ hanya hasil build dari GitHub Actions.
 3. Jika source/UI berubah, jalankan GUI:
 
    ```powershell
-   mvn exec:java
+   mvn compile exec:java
    ```
 
    Selesaikan uji manual yang relevan dari tabel di atas, lalu tutup aplikasi.
