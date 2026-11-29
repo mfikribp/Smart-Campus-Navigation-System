@@ -56,6 +56,7 @@ public class MapPanel extends JPanel {
 
     private final BufferedImage mapImage;
     private final Timer animTimer;
+    private final Color mapBg;
 
     private final Rectangle2D.Double resetBtnRect = new Rectangle2D.Double();
     private final Rectangle2D.Double zoomInBtnRect = new Rectangle2D.Double();
@@ -82,6 +83,8 @@ public class MapPanel extends JPanel {
 
     public MapPanel() {
         this.mapImage = loadMapImage();
+        // Latar kartu = warna latar gambar peta, supaya gambar menyatu dengan kartu
+        this.mapBg = mapImage == null ? new Color(0xEE, 0xEF, 0xF1) : new Color(mapImage.getRGB(3, 3));
         setOpaque(false);
         setPreferredSize(new Dimension(720, 450));
         setMinimumSize(new Dimension(600, 380));
@@ -218,84 +221,9 @@ public class MapPanel extends JPanel {
         repaint();
     }
 
-    private void fitViewToRoute() {
-        List<Point2D.Double> points = new ArrayList<>();
-        for (int i = 0; i < activeBuildingPath.size() - 1; i++) {
-            points.addAll(getSegmentPoints(
-                    activeBuildingPath.get(i),
-                    activeBuildingPath.get(i + 1)));
-        }
-        if (points.isEmpty()) {
-            return;
-        }
-        fitViewToPoints(points);
-    }
-
-    private void fitViewToEndpoints() {
-        List<Point2D.Double> points = new ArrayList<>();
-        BuildingAnchor start = startBuildingId == null ? null : BUILDING_ANCHORS.get(startBuildingId);
-        BuildingAnchor destination = destinationBuildingId == null ? null : BUILDING_ANCHORS.get(destinationBuildingId);
-        if (start != null) {
-            points.add(new Point2D.Double(start.pinX, start.pinY));
-        }
-        if (destination != null) {
-            points.add(new Point2D.Double(destination.pinX, destination.pinY));
-        }
-        fitViewToPoints(points);
-    }
-
-    private void fitViewToPoints(List<Point2D.Double> points) {
-        if (points.isEmpty()) {
-            return;
-        }
-
-        double minX = Double.POSITIVE_INFINITY;
-        double maxX = Double.NEGATIVE_INFINITY;
-        double minY = Double.POSITIVE_INFINITY;
-        double maxY = Double.NEGATIVE_INFINITY;
-        for (Point2D.Double point : points) {
-            minX = Math.min(minX, point.x);
-            maxX = Math.max(maxX, point.x);
-            minY = Math.min(minY, point.y);
-            maxY = Math.max(maxY, point.y);
-        }
-
-        double spanX = maxX - minX;
-        double spanY = maxY - minY;
-        double span = Math.max(spanX, spanY);
-
-        if (span < 0.001) {
-            zoom = 1.6;
-        } else {
-            zoom = Math.max(1.0, Math.min(1.8, 0.78 / span));
-        }
-
-        double centerX = (minX + maxX) / 2.0;
-        double centerY = (minY + maxY) / 2.0;
-        Rectangle2D.Double frame = computeContainRect(
-                Math.max(0, getWidth() - 4),
-                Math.max(0, getHeight() - 4),
-                mapImage.getWidth(),
-                mapImage.getHeight());
-
-        double panelCenterX = getWidth() / 2.0;
-        double panelCenterY = getHeight() / 2.0;
-        double zoomedFrameX = frame.x + frame.width * (1.0 - zoom) / 2.0;
-        double zoomedFrameY = frame.y + frame.height * (1.0 - zoom) / 2.0;
-        panX = panelCenterX - (zoomedFrameX + 2.0 + centerX * frame.width * zoom);
-        panY = panelCenterY - (zoomedFrameY + 2.0 + centerY * frame.height * zoom);
-        clampPan();
-        repaint();
-    }
-
     private void clampPan() {
-        Rectangle2D.Double frame = computeContainRect(
-                Math.max(0, getWidth() - 4),
-                Math.max(0, getHeight() - 4),
-                mapImage.getWidth(),
-                mapImage.getHeight());
-        double maxPanX = frame.width * (zoom - 1.0) / 2.0;
-        double maxPanY = frame.height * (zoom - 1.0) / 2.0;
+        double maxPanX = getWidth() * (zoom - 1.0) * 0.55;
+        double maxPanY = getHeight() * (zoom - 1.0) * 0.55;
         panX = Math.max(-maxPanX, Math.min(maxPanX, panX));
         panY = Math.max(-maxPanY, Math.min(maxPanY, panY));
     }
@@ -327,7 +255,6 @@ public class MapPanel extends JPanel {
         this.highlightedBuildingId = null;
         this.pulsePhase = 0f;
         animTimer.start();
-        fitViewToRoute();
         repaint();
     }
 
@@ -338,7 +265,6 @@ public class MapPanel extends JPanel {
         this.highlightedBuildingId = null;
         this.pulsePhase = 0f;
         animTimer.start();
-        fitViewToEndpoints();
         repaint();
     }
 
@@ -355,7 +281,6 @@ public class MapPanel extends JPanel {
         this.activeBuildingPath = Collections.emptyList();
         this.startBuildingId = null;
         this.destinationBuildingId = null;
-        resetView();
         if (highlightedBuildingId == null) {
             animTimer.stop();
         }
@@ -382,23 +307,18 @@ public class MapPanel extends JPanel {
             return;
         }
 
-        Rectangle2D.Double frameRect = computeContainRect(
-                panelW - 4,
-                panelH - 4,
-                mapImage.getWidth(),
-                mapImage.getHeight());
+        // Kartu peta mengisi seluruh panel; gambar tetap proporsional di tengahnya
+        Rectangle2D.Double cardRect = new Rectangle2D.Double(1, 1, panelW - 3, panelH - 3);
+        RoundRectangle2D.Double card = new RoundRectangle2D.Double(
+                cardRect.x, cardRect.y, cardRect.width, cardRect.height, 16, 16);
+        Rectangle2D.Double frameRect = computeContainRect(panelW - 4, panelH - 4, mapImage.getWidth(), mapImage.getHeight());
         frameRect.x += 2;
         frameRect.y += 2;
 
-        // Subtle cyan/blue ambient glow behind map frame
-        g2.setColor(darkTheme ? new Color(6, 182, 212, 34) : new Color(37, 99, 235, 28));
-        g2.setStroke(new BasicStroke(6f));
-        g2.draw(new RoundRectangle2D.Double(frameRect.x, frameRect.y, frameRect.width, frameRect.height, 18, 18));
-
         Shape previousClip = g2.getClip();
-        RoundRectangle2D.Double clipShape = new RoundRectangle2D.Double(
-                frameRect.x, frameRect.y, frameRect.width, frameRect.height, 16, 16);
-        g2.setClip(clipShape);
+        g2.setClip(card);
+        g2.setColor(mapBg);
+        g2.fill(card);
 
         Rectangle2D.Double drawRect = new Rectangle2D.Double(
                 frameRect.x + (frameRect.width * (1.0 - zoom) / 2.0) + panX,
@@ -421,12 +341,12 @@ public class MapPanel extends JPanel {
         drawRoutePath(g2, drawRect);
         drawDebugPoints(g2, drawRect);
         drawPins(g2, drawRect);
-        drawFloatingControls(g2, frameRect);
+        drawFloatingControls(g2, cardRect);
 
         g2.setClip(previousClip);
-        g2.setColor(darkTheme ? new Color(103, 232, 249, 95) : new Color(59, 130, 246, 85));
-        g2.setStroke(new BasicStroke(1.4f));
-        g2.draw(new RoundRectangle2D.Double(frameRect.x, frameRect.y, frameRect.width - 1, frameRect.height - 1, 16, 16));
+        g2.setColor(darkTheme ? new Color(103, 232, 249, 95) : new Color(0xC5, 0xCF, 0xBD));
+        g2.setStroke(new BasicStroke(1.5f));
+        g2.draw(card);
         g2.dispose();
     }
 
@@ -917,7 +837,7 @@ public class MapPanel extends JPanel {
                 pt(0.148, 0.609),
                 pt(0.130, 0.606),
                 pt(0.115, 0.600))); // pin Lab Biometrik (G04)
-            
+
         edges.put("G01->G05", List.of(
                 pt(0.160, 0.900),   // pin Masjid (G01)
                 pt(0.154, 0.869),
