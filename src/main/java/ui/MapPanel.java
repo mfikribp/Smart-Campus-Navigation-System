@@ -41,8 +41,8 @@ import model.Room;
  * animated route flow, and smooth selection pulse.
  */
 public class MapPanel extends JPanel {
-    private static final String RESOURCE_PATH = "/images/campus-map.jpg";
-    private static final Path FALLBACK_PATH = Path.of("src", "main", "resources", "images", "campus-map.jpg");
+    private static final String RESOURCE_PATH = "/images/Maps_unsil_kece_sangat.jpg";
+    private static final Path FALLBACK_PATH = Path.of("src", "main", "resources", "images", "Maps_unsil_kece_sangat.jpg");
 
     private static final Color ROUTE_OUTLINE = new Color(255, 255, 255, 230);
     private static final Color ROUTE_PRIMARY = new Color(0x25, 0x63, 0xEB);
@@ -218,9 +218,84 @@ public class MapPanel extends JPanel {
         repaint();
     }
 
+    private void fitViewToRoute() {
+        List<Point2D.Double> points = new ArrayList<>();
+        for (int i = 0; i < activeBuildingPath.size() - 1; i++) {
+            points.addAll(getSegmentPoints(
+                    activeBuildingPath.get(i),
+                    activeBuildingPath.get(i + 1)));
+        }
+        if (points.isEmpty()) {
+            return;
+        }
+        fitViewToPoints(points);
+    }
+
+    private void fitViewToEndpoints() {
+        List<Point2D.Double> points = new ArrayList<>();
+        BuildingAnchor start = startBuildingId == null ? null : BUILDING_ANCHORS.get(startBuildingId);
+        BuildingAnchor destination = destinationBuildingId == null ? null : BUILDING_ANCHORS.get(destinationBuildingId);
+        if (start != null) {
+            points.add(new Point2D.Double(start.pinX, start.pinY));
+        }
+        if (destination != null) {
+            points.add(new Point2D.Double(destination.pinX, destination.pinY));
+        }
+        fitViewToPoints(points);
+    }
+
+    private void fitViewToPoints(List<Point2D.Double> points) {
+        if (points.isEmpty()) {
+            return;
+        }
+
+        double minX = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY;
+        double minY = Double.POSITIVE_INFINITY;
+        double maxY = Double.NEGATIVE_INFINITY;
+        for (Point2D.Double point : points) {
+            minX = Math.min(minX, point.x);
+            maxX = Math.max(maxX, point.x);
+            minY = Math.min(minY, point.y);
+            maxY = Math.max(maxY, point.y);
+        }
+
+        double spanX = maxX - minX;
+        double spanY = maxY - minY;
+        double span = Math.max(spanX, spanY);
+
+        if (span < 0.001) {
+            zoom = 1.6;
+        } else {
+            zoom = Math.max(1.0, Math.min(1.8, 0.78 / span));
+        }
+
+        double centerX = (minX + maxX) / 2.0;
+        double centerY = (minY + maxY) / 2.0;
+        Rectangle2D.Double frame = computeContainRect(
+                Math.max(0, getWidth() - 4),
+                Math.max(0, getHeight() - 4),
+                mapImage.getWidth(),
+                mapImage.getHeight());
+
+        double panelCenterX = getWidth() / 2.0;
+        double panelCenterY = getHeight() / 2.0;
+        double zoomedFrameX = frame.x + frame.width * (1.0 - zoom) / 2.0;
+        double zoomedFrameY = frame.y + frame.height * (1.0 - zoom) / 2.0;
+        panX = panelCenterX - (zoomedFrameX + 2.0 + centerX * frame.width * zoom);
+        panY = panelCenterY - (zoomedFrameY + 2.0 + centerY * frame.height * zoom);
+        clampPan();
+        repaint();
+    }
+
     private void clampPan() {
-        double maxPanX = getWidth() * (zoom - 1.0) * 0.55;
-        double maxPanY = getHeight() * (zoom - 1.0) * 0.55;
+        Rectangle2D.Double frame = computeContainRect(
+                Math.max(0, getWidth() - 4),
+                Math.max(0, getHeight() - 4),
+                mapImage.getWidth(),
+                mapImage.getHeight());
+        double maxPanX = frame.width * (zoom - 1.0) / 2.0;
+        double maxPanY = frame.height * (zoom - 1.0) / 2.0;
         panX = Math.max(-maxPanX, Math.min(maxPanX, panX));
         panY = Math.max(-maxPanY, Math.min(maxPanY, panY));
     }
@@ -252,6 +327,7 @@ public class MapPanel extends JPanel {
         this.highlightedBuildingId = null;
         this.pulsePhase = 0f;
         animTimer.start();
+        fitViewToRoute();
         repaint();
     }
 
@@ -262,6 +338,7 @@ public class MapPanel extends JPanel {
         this.highlightedBuildingId = null;
         this.pulsePhase = 0f;
         animTimer.start();
+        fitViewToEndpoints();
         repaint();
     }
 
@@ -278,6 +355,7 @@ public class MapPanel extends JPanel {
         this.activeBuildingPath = Collections.emptyList();
         this.startBuildingId = null;
         this.destinationBuildingId = null;
+        resetView();
         if (highlightedBuildingId == null) {
             animTimer.stop();
         }
@@ -304,7 +382,11 @@ public class MapPanel extends JPanel {
             return;
         }
 
-        Rectangle2D.Double frameRect = computeContainRect(panelW - 4, panelH - 4, mapImage.getWidth(), mapImage.getHeight());
+        Rectangle2D.Double frameRect = computeContainRect(
+                panelW - 4,
+                panelH - 4,
+                mapImage.getWidth(),
+                mapImage.getHeight());
         frameRect.x += 2;
         frameRect.y += 2;
 
