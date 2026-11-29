@@ -72,7 +72,7 @@ public class NavigationPanel extends JPanel {
     private final JButton    setStartBtn        = new JButton("Jadikan lokasi awal");
     private final JLabel     statusFooter       = new JLabel("● Data kampus siap digunakan");
 
-    private final JLabel     resultText         = new JLabel("Pilih lokasi tujuan, lalu tekan Cari rute untuk melihat jalur terpendek.");
+    private final javax.swing.JTextArea resultText = new javax.swing.JTextArea("Pilih lokasi tujuan, lalu tekan Cari rute untuk melihat jalur terpendek.");
     private final JLabel     resultTitle        = new JLabel("HASIL RUTE");
 
     private final MapPanel mapPanel             = new MapPanel();
@@ -456,11 +456,10 @@ public class NavigationPanel extends JPanel {
         // ── Map ──
         JPanel mapWrapper = new JPanel(new BorderLayout());
         mapWrapper.setOpaque(false);
-        mapWrapper.setBorder(new EmptyBorder(10,24,10,24));
         // "Peta kampus" label row
         JPanel mapHeader = new JPanel(new BorderLayout(0,0));
         mapHeader.setOpaque(false);
-        JLabel mapTitle = new JLabel("Peta kampus");
+        JLabel mapTitle = new JLabel("Peta Kampus", SwingConstants.CENTER);
         mapTitle.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
         JLabel mapClose = new JLabel("×");
         mapClose.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 16));
@@ -482,7 +481,8 @@ public class NavigationPanel extends JPanel {
         schematicTag.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
         schematicTag.setBorder(new EmptyBorder(5,12,5,12));
         mapHeader.setBorder(new EmptyBorder(0,0,8,0));
-        mapHeader.add(mapTitle,     BorderLayout.WEST);
+        mapHeader.add(Box.createHorizontalStrut(schematicTag.getPreferredSize().width), BorderLayout.WEST);
+        mapHeader.add(mapTitle,     BorderLayout.CENTER);
         mapHeader.add(schematicTag, BorderLayout.EAST);
 
         mapWrapper.add(mapHeader, BorderLayout.NORTH);
@@ -491,28 +491,27 @@ public class NavigationPanel extends JPanel {
         // ── Result card ──
         JPanel resultCard = buildResultCard();
 
-        // Scroll the whole right content
+        // Left column: route finder + result card, side-by-side with map
+        JPanel leftControls = new JPanel(new BorderLayout(0, 14));
+        leftControls.setOpaque(false);
+        leftControls.setPreferredSize(new Dimension(330, 0));
+        leftControls.add(routeCard, BorderLayout.NORTH);
+
+        JPanel resultHolder = new JPanel(new BorderLayout());
+        resultHolder.setOpaque(false);
+        resultHolder.add(resultCard, BorderLayout.NORTH);
+        leftControls.add(resultHolder, BorderLayout.CENTER);
+
+        JPanel workspace = new JPanel(new BorderLayout(18, 0));
+        workspace.setOpaque(false);
+        workspace.setBorder(new EmptyBorder(14, 24, 18, 24));
+        workspace.add(leftControls, BorderLayout.WEST);
+        workspace.add(mapWrapper,   BorderLayout.CENTER);
+
         JPanel content = new JPanel(new BorderLayout(0,0));
         content.setOpaque(false);
         content.add(hero,      BorderLayout.NORTH);
-
-        JPanel scrollContent = new JPanel();
-        scrollContent.setOpaque(false);
-        scrollContent.setLayout(new BoxLayout(scrollContent, BoxLayout.Y_AXIS));
-        scrollContent.add(routeCard);
-        scrollContent.add(mapWrapper);
-        scrollContent.add(resultCard);
-        scrollContent.add(Box.createVerticalStrut(16));
-
-        JScrollPane scroll = new JScrollPane(scrollContent);
-        scroll.setOpaque(false);
-        scroll.getViewport().setOpaque(false);
-        scroll.setBorder(null);
-        scroll.getVerticalScrollBar().setUI(new MinimalScrollBarUI());
-        scroll.getHorizontalScrollBar().setVisible(false);
-        scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-
-        content.add(scroll, BorderLayout.CENTER);
+        content.add(workspace, BorderLayout.CENTER);
 
         main.add(content, BorderLayout.CENTER);
         return main;
@@ -538,16 +537,15 @@ public class NavigationPanel extends JPanel {
         card.setMaximumSize(new Dimension(Integer.MAX_VALUE, card.getPreferredSize().height + 100));
 
         // header row
-        JPanel cardHeader = new JPanel(new BorderLayout(8,0));
+        JPanel cardHeader = new JPanel(new BorderLayout(0,4));
         cardHeader.setOpaque(false);
         JLabel cardTitle = new JLabel("Cari rute terpendek", new RouteIcon(), SwingConstants.LEFT);
         cardTitle.setIconTextGap(8);
         cardTitle.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
         JLabel hint = new JLabel("Tentukan titik awal dan tujuanmu.");
         hint.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-        hint.setHorizontalAlignment(SwingConstants.RIGHT);
-        cardHeader.add(cardTitle, BorderLayout.WEST);
-        cardHeader.add(hint,      BorderLayout.EAST);
+        cardHeader.add(cardTitle, BorderLayout.NORTH);
+        cardHeader.add(hint,      BorderLayout.SOUTH);
 
         // form row
         JPanel form = new JPanel(new GridBagLayout());
@@ -600,28 +598,32 @@ public class NavigationPanel extends JPanel {
         findBtn.setHorizontalTextPosition(SwingConstants.LEFT);
         findBtn.addActionListener(e -> findRoute());
 
-        // layout labels
-        g.gridy=0; g.insets=new Insets(0,0,4,0);
-        g.gridx=0; g.weightx=0.46; formAdd(form, startLbl, g);
-        g.gridx=1; g.weightx=0.0;  g.insets=new Insets(0,8,4,8); formAdd(form, new JLabel(), g);
-        g.gridx=2; g.weightx=0.46; g.insets=new Insets(0,0,4,0); formAdd(form, destLbl, g);
-        g.gridx=3; g.weightx=0.0;  g.insets=new Insets(0,8,4,0); formAdd(form, new JLabel(), g);
+        // vertical stacked form for side-by-side column
+        g.gridx = 0; g.weightx = 1.0;
 
-        // combo row
-        g.gridy=1; g.insets=new Insets(0,0,0,0);
-        g.gridx=0; g.weightx=0.46; formAdd(form, startBox, g);
-        g.gridx=1; g.weightx=0.0;  g.insets=new Insets(0,8,0,8); formAdd(form, swapBtn, g);
-        g.gridx=2; g.weightx=0.46; g.insets=new Insets(0,0,0,0); formAdd(form, destBox, g);
-        g.gridx=3; g.weightx=0.0;  g.insets=new Insets(0,10,0,0); formAdd(form, findBtn, g);
+        g.gridy = 0; g.insets = new Insets(0, 0, 4, 0);
+        formAdd(form, startLbl, g);
+
+        g.gridy = 1; g.insets = new Insets(0, 0, 10, 0);
+        formAdd(form, startBox, g);
+
+        g.gridy = 2; g.insets = new Insets(0, 0, 4, 0);
+        formAdd(form, destLbl, g);
+
+        g.gridy = 3; g.insets = new Insets(0, 0, 14, 0);
+        formAdd(form, destBox, g);
+
+        JPanel actionRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        actionRow.setOpaque(false);
+        actionRow.add(findBtn);
+        actionRow.add(swapBtn);
+
+        g.gridy = 4; g.insets = new Insets(0, 0, 0, 0);
+        formAdd(form, actionRow, g);
 
         card.add(cardHeader, BorderLayout.NORTH);
         card.add(form,       BorderLayout.CENTER);
-
-        JPanel wrap = new JPanel(new BorderLayout());
-        wrap.setOpaque(false);
-        wrap.setBorder(new EmptyBorder(10,24,0,24));
-        wrap.add(card, BorderLayout.CENTER);
-        return wrap;
+        return card;
     }
 
     private JPanel buildResultCard() {
@@ -640,34 +642,35 @@ public class NavigationPanel extends JPanel {
             }
         };
         card.setOpaque(false);
-        card.setBorder(new EmptyBorder(18,22,18,22));
-        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 200));
+        card.setBorder(new EmptyBorder(16,18,16,18));
 
         // icon + text
         JLabel icon = new JLabel(new ResultIcon());
-        JPanel textBlock = new JPanel(new BorderLayout(0,4));
+        icon.setVerticalAlignment(SwingConstants.TOP);
+        JPanel textBlock = new JPanel(new BorderLayout(0,6));
         textBlock.setOpaque(false);
         JLabel rTitle = new JLabel("Perjalananmu dimulai di sini");
-        rTitle.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 15));
+        rTitle.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
         resultText.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
+        resultText.setEditable(false);
+        resultText.setFocusable(false);
+        resultText.setOpaque(false);
+        resultText.setLineWrap(true);
+        resultText.setWrapStyleWord(true);
+        resultText.setBorder(null);
         textBlock.add(rTitle,      BorderLayout.NORTH);
         textBlock.add(resultText,  BorderLayout.CENTER);
 
-        JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 14, 0));
+        JPanel left = new JPanel(new BorderLayout(12, 0));
         left.setOpaque(false);
-        left.add(icon);
-        left.add(textBlock);
+        left.add(icon,      BorderLayout.WEST);
+        left.add(textBlock, BorderLayout.CENTER);
 
         resultTitle.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 9));
 
-        card.add(left,        BorderLayout.WEST);
-        card.add(resultTitle, BorderLayout.EAST);
-
-        JPanel wrap = new JPanel(new BorderLayout());
-        wrap.setOpaque(false);
-        wrap.setBorder(new EmptyBorder(0,24,0,24));
-        wrap.add(card, BorderLayout.CENTER);
-        return wrap;
+        card.add(resultTitle, BorderLayout.NORTH);
+        card.add(left,        BorderLayout.CENTER);
+        return card;
     }
 
     // ── Combo box helpers ──────────────────────────────────────────────────
@@ -800,7 +803,7 @@ public class NavigationPanel extends JPanel {
             sb.append(locs.get(i).getName());
             if (i < locs.size() - 1) sb.append(" → ");
         }
-        sb.append("  |  Jarak: ").append(formatDist(route.getTotalDistance())).append(" m");
+        sb.append("\nTotal jarak: ").append(formatDist(route.getTotalDistance())).append(" m");
         resultText.setText(sb.toString());
         applyTheme();
     }
@@ -809,7 +812,8 @@ public class NavigationPanel extends JPanel {
         mapPanel.setDarkTheme(false);
         setBackground(C[0]);
         // propagate colours to labels
-        applyFg(C[5], detailTitleLabel, detailSubLabel, resultText, resultTitle);
+        applyFg(C[5], detailTitleLabel, detailSubLabel, resultTitle);
+        resultText.setForeground(C[5]);
         applyFg(C[6], statusFooter, searchPlaceholder);
         for (JButton btn : filterBtns) {
             btn.setForeground(C[5]); btn.repaint();
