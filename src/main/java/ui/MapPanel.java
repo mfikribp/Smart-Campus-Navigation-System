@@ -27,8 +27,8 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -48,7 +48,6 @@ import javax.swing.Timer;
 import model.Location;
 import model.Room;
 import navigation.RoadNetwork;
-import navigation.TravelMode;
 
 /**
  * Interactive campus map canvas with zoom/pan controls, hoverable glass controls,
@@ -64,7 +63,6 @@ public class MapPanel extends JPanel {
     private static final Color START_PIN_COLOR = new Color(0x25, 0x63, 0xEB);
     private static final Color DEST_PIN_COLOR = new Color(0xEF, 0x44, 0x44);
     private static final Color SELECTED_PIN_COLOR = new Color(0x06, 0xB6, 0xD4);
-    private static final Color WALK_LEG_COLOR = new Color(0xF5, 0x9E, 0x0B);
 
     private static final Map<String, BuildingAnchor> BUILDING_ANCHORS = loadAnchors();
     private static final Map<String, List<Point2D.Double>> EDGE_WAYPOINTS = createEdgeWaypoints();
@@ -95,7 +93,6 @@ public class MapPanel extends JPanel {
     // ── Rute berbasis jaringan jalan (RoadNetwork) ──
     private RoadNetwork roadNetwork;
     private List<RoadNetwork.Leg> roadLegs = Collections.emptyList();
-    private TravelMode roadMode = TravelMode.WALK;
     private boolean showRoadDebug = false; // Ctrl+D
     private String startPinKey;
     private String destinationPinKey;
@@ -330,10 +327,9 @@ public class MapPanel extends JPanel {
         repaint();
     }
 
-    /** Tampilkan rute hasil RoadNetwork (jalan kaki atau kendaraan). */
+    /** Tampilkan rute hasil RoadNetwork. */
     public void showRoadRoute(Location start, Location destination, RoadNetwork.Result result) {
         this.roadLegs = result.legs();
-        this.roadMode = result.mode();
         this.activeBuildingPath = Collections.emptyList();
         this.startBuildingId = resolveBuildingId(start);
         this.destinationBuildingId = resolveBuildingId(destination);
@@ -646,19 +642,6 @@ public class MapPanel extends JPanel {
                 path.lineTo(rect.x + pts.get(i).x * rect.width, rect.y + pts.get(i).y * rect.height);
             }
 
-            if (roadMode == TravelMode.VEHICLE && leg.onFoot()) {
-                // bagian jalan kaki pada rute kendaraan: garis putus-putus
-                float w = baseWidth * 0.7f;
-                g2.setColor(ROUTE_OUTLINE);
-                g2.setStroke(new BasicStroke(w + 3.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                g2.draw(path);
-                g2.setColor(WALK_LEG_COLOR);
-                g2.setStroke(new BasicStroke(w, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND,
-                        10f, new float[] { 7f, 8f }, 0f));
-                g2.draw(path);
-                continue;
-            }
-
             g2.setColor(ROUTE_OUTLINE);
             g2.setStroke(new BasicStroke(baseWidth + 4.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             g2.draw(path);
@@ -693,7 +676,7 @@ public class MapPanel extends JPanel {
         }
         for (Map.Entry<String, BuildingAnchor> entry : BUILDING_ANCHORS.entrySet()) {
             BuildingAnchor anchor = entry.getValue();
-            RoadNetwork.Snap snap = roadNetwork.snap(new Point2D.Double(anchor.pinX, anchor.pinY), TravelMode.WALK);
+            RoadNetwork.Snap snap = roadNetwork.snap(new Point2D.Double(anchor.pinX, anchor.pinY));
             if (snap == null) {
                 continue;
             }

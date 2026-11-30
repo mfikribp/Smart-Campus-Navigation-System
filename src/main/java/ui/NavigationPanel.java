@@ -67,7 +67,6 @@ import model.Room;
 import model.Route;
 import navigation.RoadNetwork;
 import navigation.RouteFinder;
-import navigation.TravelMode;
 
 /**
  * Main application panel — light-first, compact design.
@@ -138,10 +137,8 @@ public class NavigationPanel extends JPanel {
 
     private final MapPanel mapPanel             = new MapPanel();
 
-    // jaringan jalan (data/roads.csv) dan moda perjalanan
+    // jaringan jalan (data/roads.csv)
     private final RoadNetwork roadNetwork;
-    private TravelMode travelMode = TravelMode.WALK;
-    private final JButton[] modeBtns = new JButton[TravelMode.values().length];
 
     // filter buttons
     private final String[] FILTERS = {"Semua","Gedung","Kelas","Lab"};
@@ -527,74 +524,9 @@ public class NavigationPanel extends JPanel {
         card.add(routeLabel("Ke"), g);
         g.gridx = 5; g.weightx = 1; g.insets = new Insets(0, 0, 0, 12);
         card.add(destBox, g);
-        int nextX = 6;
-        if (roadNetwork != null) {
-            g.gridx = nextX++; g.weightx = 0; g.insets = new Insets(0, 0, 0, 10);
-            card.add(buildModeSelector(), g);
-        }
-        g.gridx = nextX; g.weightx = 0; g.insets = new Insets(0, 0, 0, 0);
+        g.gridx = 6; g.weightx = 0; g.insets = new Insets(0, 0, 0, 0);
         card.add(findBtn, g);
         return card;
-    }
-
-    /** Pilihan moda: Jalan kaki / Kendaraan. */
-    private JPanel buildModeSelector() {
-        JPanel box = new JPanel(new GridLayout(1, TravelMode.values().length, 0, 0)) {
-            @Override protected void paintComponent(Graphics g) {
-                Graphics2D g2 = (Graphics2D) g.create();
-                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(C[3]);
-                g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, getHeight(), getHeight());
-                g2.setColor(C[4]);
-                g2.setStroke(new BasicStroke(1.5f));
-                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, getHeight(), getHeight());
-                g2.dispose();
-            }
-        };
-        box.setOpaque(false);
-        box.setBorder(new EmptyBorder(3, 3, 3, 3));
-        TravelMode[] modes = TravelMode.values();
-        for (int i = 0; i < modes.length; i++) {
-            final TravelMode mode = modes[i];
-            JButton b = new JButton(mode.getLabel()) {
-                @Override protected void paintComponent(Graphics g) {
-                    if (travelMode == mode) {
-                        Graphics2D g2 = (Graphics2D) g.create();
-                        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                        g2.setColor(C[7]);
-                        g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, getHeight(), getHeight());
-                        g2.dispose();
-                    }
-                    super.paintComponent(g);
-                }
-            };
-            b.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-            b.setContentAreaFilled(false);
-            b.setBorderPainted(false);
-            b.setFocusPainted(false);
-            b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            b.setBorder(new EmptyBorder(5, 12, 5, 12));
-            b.addActionListener(e -> {
-                travelMode = mode;
-                refreshModeButtons();
-                if (locOf(startBox) != null && locOf(destBox) != null) {
-                    findRoute();
-                }
-            });
-            modeBtns[i] = b;
-            box.add(b);
-        }
-        refreshModeButtons();
-        return box;
-    }
-
-    private void refreshModeButtons() {
-        TravelMode[] modes = TravelMode.values();
-        for (int i = 0; i < modes.length; i++) {
-            if (modeBtns[i] == null) continue;
-            modeBtns[i].setForeground(modes[i] == travelMode ? C[8] : C[5]);
-            modeBtns[i].repaint();
-        }
     }
 
     private static JLabel routeLabel(String text) {
@@ -865,7 +797,7 @@ public class NavigationPanel extends JPanel {
         applyTheme();
     }
 
-    /** Rute lewat jaringan jalan (Dijkstra pada roads.csv) sesuai moda yang dipilih. */
+    /** Rute lewat jaringan jalan (Dijkstra pada roads.csv). */
     private void findRoadRoute(Location start, Location dest) {
         if (start.getId().equals(dest.getId())) {
             mapPanel.showEndpointsOnly(start, dest);
@@ -882,11 +814,10 @@ public class NavigationPanel extends JPanel {
             return;
         }
 
-        java.util.Optional<RoadNetwork.Result> result = roadNetwork.findRoute(from, to, travelMode);
-        String modeLabel = travelMode.getLabel().toLowerCase(Locale.ROOT);
+        java.util.Optional<RoadNetwork.Result> result = roadNetwork.findRoute(from, to);
         if (result.isEmpty()) {
             resultHeadline.setText("Rute tidak tersedia");
-            resultText.setText("Tidak ada jalur " + modeLabel + " antara " + start.getName()
+            resultText.setText("Tidak ada jalur antara " + start.getName()
                     + " dan " + dest.getName() + ".");
             mapPanel.showEndpointsOnly(start, dest);
             showErr("Rute dari " + start.getName() + " ke " + dest.getName() + " tidak tersedia.");
@@ -898,11 +829,7 @@ public class NavigationPanel extends JPanel {
         StringBuilder sb = new StringBuilder("Rute: ")
                 .append(start.getName()).append(" → ").append(dest.getName());
         sb.append("\nTotal jarak: ").append(Math.round(route.totalMeters())).append(" m")
-                .append(" (± ").append(route.minutes()).append(" menit, ").append(modeLabel).append(")");
-        if (route.mode() == TravelMode.VEHICLE) {
-            sb.append("\nKendaraan: ").append(Math.round(route.vehicleMeters()))
-                    .append(" m · Jalan kaki: ").append(Math.round(route.walkMeters())).append(" m");
-        }
+                .append(" (± ").append(route.minutes()).append(" menit)");
         resultHeadline.setText("Rute ditemukan");
         resultText.setText(sb.toString());
         applyTheme();
