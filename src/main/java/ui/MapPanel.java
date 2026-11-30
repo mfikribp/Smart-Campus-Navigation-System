@@ -11,16 +11,25 @@ import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.RenderingHints;
 import java.awt.Shape;
+import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Ellipse2D;
+import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -30,19 +39,24 @@ import java.util.List;
 import java.util.Map;
 
 import javax.imageio.ImageIO;
+import javax.swing.AbstractAction;
+import javax.swing.JComponent;
 import javax.swing.JPanel;
+import javax.swing.KeyStroke;
 import javax.swing.Timer;
 
 import model.Location;
 import model.Room;
+import navigation.RoadNetwork;
+import navigation.TravelMode;
 
 /**
  * Interactive campus map canvas with zoom/pan controls, hoverable glass controls,
  * animated route flow, and smooth selection pulse.
  */
 public class MapPanel extends JPanel {
-    private static final String RESOURCE_PATH = "/images/Maps_unsil_kece_sangat.jpg";
-    private static final Path FALLBACK_PATH = Path.of("src", "main", "resources", "images", "Maps_unsil_kece_sangat.jpg");
+    private static final String RESOURCE_PATH = "/images/campus-map.jpg";
+    private static final Path FALLBACK_PATH = Path.of("src", "main", "resources", "images", "campus-map.jpg");
 
     private static final Color ROUTE_OUTLINE = new Color(255, 255, 255, 230);
     private static final Color ROUTE_PRIMARY = new Color(0x25, 0x63, 0xEB);
@@ -50,8 +64,9 @@ public class MapPanel extends JPanel {
     private static final Color START_PIN_COLOR = new Color(0x25, 0x63, 0xEB);
     private static final Color DEST_PIN_COLOR = new Color(0xEF, 0x44, 0x44);
     private static final Color SELECTED_PIN_COLOR = new Color(0x06, 0xB6, 0xD4);
+    private static final Color WALK_LEG_COLOR = new Color(0xF5, 0x9E, 0x0B);
 
-    private static final Map<String, BuildingAnchor> BUILDING_ANCHORS = createBuildingAnchors();
+    private static final Map<String, BuildingAnchor> BUILDING_ANCHORS = loadAnchors();
     private static final Map<String, List<Point2D.Double>> EDGE_WAYPOINTS = createEdgeWaypoints();
 
     private final BufferedImage mapImage;
@@ -77,6 +92,15 @@ public class MapPanel extends JPanel {
     private boolean darkTheme = true;
     private boolean showBuildingLabels = false;
 
+    // ── Rute berbasis jaringan jalan (RoadNetwork) ──
+    private RoadNetwork roadNetwork;
+    private List<RoadNetwork.Leg> roadLegs = Collections.emptyList();
+    private TravelMode roadMode = TravelMode.WALK;
+    private boolean showRoadDebug = false; // Ctrl+D
+    private String startPinKey;
+    private String destinationPinKey;
+    private String highlightedPinKey;
+
     // ── Alat bantu kalibrasi waypoint: Shift+klik di peta (Ctrl+Shift+klik = hapus titik) ──
     private Rectangle2D.Double lastDrawRect;
     private final List<Point2D.Double> debugPoints = new ArrayList<>(); // koordinat ternormalisasi kanvas
@@ -90,7 +114,7 @@ public class MapPanel extends JPanel {
         setMinimumSize(new Dimension(600, 380));
         this.animTimer = new Timer(40, event -> {
             boolean needsRepaint = false;
-            if (activeBuildingPath.size() >= 2) {
+            if (activeBuildingPath.size() >= 2 || !roadLegs.isEmpty()) {
                 dashPhase -= 1.5f;
                 if (dashPhase < 0f) {
                     dashPhase += 24f;
@@ -108,6 +132,7 @@ public class MapPanel extends JPanel {
         this.animTimer.setCoalesce(true);
 
         registerInteractions();
+        registerDebugKey();
     }
 
     private void registerInteractions() {
@@ -253,6 +278,10 @@ public class MapPanel extends JPanel {
         this.startBuildingId = collapsed.get(0);
         this.destinationBuildingId = collapsed.get(collapsed.size() - 1);
         this.highlightedBuildingId = null;
+        this.roadLegs = Collections.emptyList();
+        this.startPinKey = resolvePinKey(routeLocations.get(0));
+        this.destinationPinKey = resolvePinKey(routeLocations.get(routeLocations.size() - 1));
+        this.highlightedPinKey = null;
         this.pulsePhase = 0f;
         animTimer.start();
         repaint();
@@ -263,6 +292,10 @@ public class MapPanel extends JPanel {
         this.startBuildingId = resolveBuildingId(start);
         this.destinationBuildingId = resolveBuildingId(destination);
         this.highlightedBuildingId = null;
+        this.roadLegs = Collections.emptyList();
+        this.startPinKey = resolvePinKey(start);
+        this.destinationPinKey = resolvePinKey(destination);
+        this.highlightedPinKey = null;
         this.pulsePhase = 0f;
         animTimer.start();
         repaint();
@@ -270,6 +303,7 @@ public class MapPanel extends JPanel {
 
     public void highlightLocation(Location location) {
         this.highlightedBuildingId = resolveBuildingId(location);
+        this.highlightedPinKey = resolvePinKey(location);
         this.pulsePhase = 0f;
         if (this.highlightedBuildingId != null) {
             animTimer.start();
@@ -279,12 +313,68 @@ public class MapPanel extends JPanel {
 
     public void clearRoute() {
         this.activeBuildingPath = Collections.emptyList();
+        this.roadLegs = Collections.emptyList();
         this.startBuildingId = null;
         this.destinationBuildingId = null;
+        this.startPinKey = null;
+        this.destinationPinKey = null;
         if (highlightedBuildingId == null) {
             animTimer.stop();
         }
         repaint();
+    }
+
+    /** Pasang jaringan jalan (dipakai untuk tampilan debug Ctrl+D). */
+    public void setRoadNetwork(RoadNetwork network) {
+        this.roadNetwork = network;
+        repaint();
+    }
+
+    /** Tampilkan rute hasil RoadNetwork (jalan kaki atau kendaraan). */
+    public void showRoadRoute(Location start, Location destination, RoadNetwork.Result result) {
+        this.roadLegs = result.legs();
+        this.roadMode = result.mode();
+        this.activeBuildingPath = Collections.emptyList();
+        this.startBuildingId = resolveBuildingId(start);
+        this.destinationBuildingId = resolveBuildingId(destination);
+        this.startPinKey = resolvePinKey(start);
+        this.destinationPinKey = resolvePinKey(destination);
+        this.highlightedBuildingId = null;
+        this.highlightedPinKey = null;
+        this.pulsePhase = 0f;
+        animTimer.start();
+        repaint();
+    }
+
+    /** Posisi pin sebuah lokasi (pecahan gambar 0..1). Ruang tanpa pin sendiri memakai pin gedung induknya. */
+    public static Point2D.Double pinPointOf(Location location) {
+        BuildingAnchor anchor = BUILDING_ANCHORS.get(resolvePinKey(location));
+        return anchor == null ? null : new Point2D.Double(anchor.pinX, anchor.pinY);
+    }
+
+    private static String resolvePinKey(Location location) {
+        if (location == null) {
+            return null;
+        }
+        if (BUILDING_ANCHORS.containsKey(location.getId())) {
+            return location.getId();
+        }
+        if (location instanceof Room room && BUILDING_ANCHORS.containsKey(room.getBuildingId())) {
+            return room.getBuildingId();
+        }
+        return location.getId();
+    }
+
+    private void registerDebugKey() {
+        KeyStroke key = KeyStroke.getKeyStroke(KeyEvent.VK_D, InputEvent.CTRL_DOWN_MASK);
+        getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(key, "toggleRoadDebug");
+        getActionMap().put("toggleRoadDebug", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                showRoadDebug = !showRoadDebug;
+                repaint();
+            }
+        });
     }
 
     @Override
@@ -338,6 +428,7 @@ public class MapPanel extends JPanel {
         if (showBuildingLabels) {
             drawBuildingLabels(g2, drawRect);
         }
+        drawRoadDebug(g2, drawRect);
         drawRoutePath(g2, drawRect);
         drawDebugPoints(g2, drawRect);
         drawPins(g2, drawRect);
@@ -445,6 +536,10 @@ public class MapPanel extends JPanel {
     }
 
     private void drawRoutePath(Graphics2D g2, Rectangle2D.Double rect) {
+        if (!roadLegs.isEmpty()) {
+            drawRoadLegs(g2, rect);
+            return;
+        }
         if (activeBuildingPath.size() < 2) {
             return;
         }
@@ -507,6 +602,7 @@ public class MapPanel extends JPanel {
         debugPoints.add(new Point2D.Double(nx, ny));
         double origX = (nx * 1280.0 - 36.0) / 648.0; // kebalikan dari mapX()
         System.out.printf(java.util.Locale.US, "pt(%.3f, %.3f),%n", origX, ny);
+        System.out.printf(java.util.Locale.US, "// pins.csv: ID,%.3f,%.3f,%.3f,%.3f%n", origX, ny, origX, ny - 0.045);
         repaint();
     }
 
@@ -537,23 +633,96 @@ public class MapPanel extends JPanel {
         }
     }
 
+    private void drawRoadLegs(Graphics2D g2, Rectangle2D.Double rect) {
+        float baseWidth = Math.max(4.0f, (float) (rect.height * 0.012));
+        for (RoadNetwork.Leg leg : roadLegs) {
+            List<Point2D.Double> pts = leg.points();
+            if (pts.size() < 2) {
+                continue;
+            }
+            Path2D.Double path = new Path2D.Double();
+            path.moveTo(rect.x + pts.get(0).x * rect.width, rect.y + pts.get(0).y * rect.height);
+            for (int i = 1; i < pts.size(); i++) {
+                path.lineTo(rect.x + pts.get(i).x * rect.width, rect.y + pts.get(i).y * rect.height);
+            }
+
+            if (roadMode == TravelMode.VEHICLE && leg.onFoot()) {
+                // bagian jalan kaki pada rute kendaraan: garis putus-putus
+                float w = baseWidth * 0.7f;
+                g2.setColor(ROUTE_OUTLINE);
+                g2.setStroke(new BasicStroke(w + 3.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g2.draw(path);
+                g2.setColor(WALK_LEG_COLOR);
+                g2.setStroke(new BasicStroke(w, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND,
+                        10f, new float[] { 7f, 8f }, 0f));
+                g2.draw(path);
+                continue;
+            }
+
+            g2.setColor(ROUTE_OUTLINE);
+            g2.setStroke(new BasicStroke(baseWidth + 4.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g2.draw(path);
+            g2.setColor(ROUTE_PRIMARY);
+            g2.setStroke(new BasicStroke(baseWidth, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g2.draw(path);
+            g2.setColor(ROUTE_FLOW);
+            g2.setStroke(new BasicStroke(Math.max(2.0f, baseWidth * 0.45f), BasicStroke.CAP_ROUND,
+                    BasicStroke.JOIN_ROUND, 10f, new float[] { 8f, 16f }, dashPhase));
+            g2.draw(path);
+        }
+    }
+
+    /** Ctrl+D: tampilkan jaringan jalan (biru = aspal, ungu = setapak) dan tautan pin ke jalan terdekat. */
+    private void drawRoadDebug(Graphics2D g2, Rectangle2D.Double rect) {
+        if (!showRoadDebug || roadNetwork == null) {
+            return;
+        }
+        g2.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        for (RoadNetwork.DebugEdge edge : roadNetwork.getDebugEdges()) {
+            List<Point2D.Double> pts = edge.points();
+            if (pts.size() < 2) {
+                continue;
+            }
+            Path2D.Double path = new Path2D.Double();
+            path.moveTo(rect.x + pts.get(0).x * rect.width, rect.y + pts.get(0).y * rect.height);
+            for (int i = 1; i < pts.size(); i++) {
+                path.lineTo(rect.x + pts.get(i).x * rect.width, rect.y + pts.get(i).y * rect.height);
+            }
+            g2.setColor(edge.road() ? new Color(37, 99, 235, 200) : new Color(217, 70, 239, 210));
+            g2.draw(path);
+        }
+        for (Map.Entry<String, BuildingAnchor> entry : BUILDING_ANCHORS.entrySet()) {
+            BuildingAnchor anchor = entry.getValue();
+            RoadNetwork.Snap snap = roadNetwork.snap(new Point2D.Double(anchor.pinX, anchor.pinY), TravelMode.WALK);
+            if (snap == null) {
+                continue;
+            }
+            g2.setColor(snap.meters() > 40 ? new Color(220, 38, 38) : new Color(16, 185, 129));
+            g2.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER,
+                    10f, new float[] { 4f, 4f }, 0f));
+            g2.draw(new Line2D.Double(
+                    rect.x + anchor.pinX * rect.width, rect.y + anchor.pinY * rect.height,
+                    rect.x + snap.vertex().x * rect.width, rect.y + snap.vertex().y * rect.height));
+        }
+    }
+
     private void drawPins(Graphics2D g2, Rectangle2D.Double rect) {
-        if (highlightedBuildingId != null
-                && !highlightedBuildingId.equals(startBuildingId)
-                && !highlightedBuildingId.equals(destinationBuildingId)) {
-            drawPinForBuilding(g2, rect, highlightedBuildingId, SELECTED_PIN_COLOR, true);
+        if (highlightedPinKey != null
+                && !highlightedPinKey.equals(startPinKey)
+                && !highlightedPinKey.equals(destinationPinKey)) {
+            drawPinForBuilding(g2, rect, highlightedPinKey, SELECTED_PIN_COLOR, true);
         }
 
-        if (startBuildingId != null && startBuildingId.equals(destinationBuildingId)) {
-            drawPinForBuilding(g2, rect, startBuildingId, DEST_PIN_COLOR, true);
+        if (startPinKey != null && startPinKey.equals(destinationPinKey)) {
+            drawPinForBuilding(g2, rect, startPinKey, DEST_PIN_COLOR, true);
             return;
         }
 
-        if (startBuildingId != null) {
-            drawPinForBuilding(g2, rect, startBuildingId, START_PIN_COLOR, true);
+        if (startPinKey != null) {
+            drawPinForBuilding(g2, rect, startPinKey, START_PIN_COLOR, true);
         }
-        if (destinationBuildingId != null) {
-            drawPinForBuilding(g2, rect, destinationBuildingId, DEST_PIN_COLOR, true);
+        if (destinationPinKey != null) {
+            drawPinForBuilding(g2, rect, destinationPinKey, DEST_PIN_COLOR, true);
         }
     }
 
@@ -759,6 +928,48 @@ public class MapPanel extends JPanel {
 
     private static double mapX(double origX) {
         return (36.0 + origX * 648.0) / 1280.0;
+    }
+
+    /** Pin bawaan di kode, ditimpa/ditambah oleh data/pins.csv (id,x,y,labelX,labelY) bila file ada. */
+    private static Map<String, BuildingAnchor> loadAnchors() {
+        Map<String, BuildingAnchor> anchors = new LinkedHashMap<>(createBuildingAnchors());
+        File file = new File("data", "pins.csv");
+        if (!file.isFile()) {
+            return Collections.unmodifiableMap(anchors);
+        }
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
+            String line;
+            boolean headerSeen = false;
+            while ((line = reader.readLine()) != null) {
+                String trimmed = line.trim();
+                if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                    continue;
+                }
+                if (!headerSeen) {
+                    headerSeen = true;
+                    continue;
+                }
+                String[] cols = trimmed.split(",", -1);
+                if (cols.length < 3) {
+                    continue;
+                }
+                try {
+                    String id = cols[0].trim();
+                    double x = Double.parseDouble(cols[1].trim());
+                    double y = Double.parseDouble(cols[2].trim());
+                    double labelX = cols.length > 3 && !cols[3].isBlank() ? Double.parseDouble(cols[3].trim()) : x;
+                    double labelY = cols.length > 4 && !cols[4].isBlank() ? Double.parseDouble(cols[4].trim()) : y - 0.045;
+                    BuildingAnchor old = anchors.get(id);
+                    anchors.put(id, anchor(old != null ? old.shortName : id, x, y, labelX, labelY));
+                } catch (NumberFormatException ignored) {
+                    // baris pin rusak dilewati
+                }
+            }
+        } catch (IOException ignored) {
+            // pakai pin bawaan
+        }
+        return Collections.unmodifiableMap(anchors);
     }
 
     private static Map<String, BuildingAnchor> createBuildingAnchors() {

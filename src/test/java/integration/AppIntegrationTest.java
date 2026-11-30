@@ -57,7 +57,7 @@ public class AppIntegrationTest {
         List<Path> paths = storage.loadPaths();
 
         assertEquals(13, locations.size());
-        assertEquals(18, paths.size());
+        assertEquals(78, paths.size());
         assertTrue(storage.getWarnings().isEmpty());
     }
 

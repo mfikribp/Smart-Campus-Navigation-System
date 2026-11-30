@@ -25,6 +25,9 @@ import java.awt.event.FocusEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseMotionAdapter;
+import java.awt.geom.Point2D;
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -62,7 +65,9 @@ import model.Building;
 import model.Location;
 import model.Room;
 import model.Route;
+import navigation.RoadNetwork;
 import navigation.RouteFinder;
+import navigation.TravelMode;
 
 /**
  * Main application panel — light-first, compact design.
@@ -133,6 +138,11 @@ public class NavigationPanel extends JPanel {
 
     private final MapPanel mapPanel             = new MapPanel();
 
+    // jaringan jalan (data/roads.csv) dan moda perjalanan
+    private final RoadNetwork roadNetwork;
+    private TravelMode travelMode = TravelMode.WALK;
+    private final JButton[] modeBtns = new JButton[TravelMode.values().length];
+
     // filter buttons
     private final String[] FILTERS = {"Semua","Gedung","Kelas","Lab"};
     private final JButton[] filterBtns = new JButton[FILTERS.length];
@@ -153,6 +163,8 @@ public class NavigationPanel extends JPanel {
         super(new BorderLayout());
         this.locations = lm;
         this.finder    = rf;
+        this.roadNetwork = loadRoadNetwork();
+        mapPanel.setRoadNetwork(roadNetwork);
 
         for (Location l : lm.getAllLocations()) {
             allLocations.add(l);
@@ -190,6 +202,20 @@ public class NavigationPanel extends JPanel {
         populateComboBoxes();
         registerEvents();
         applyTheme();
+    }
+
+    /** Muat data/roads.csv; null bila belum ada (aplikasi memakai RouteFinder lama). */
+    private static RoadNetwork loadRoadNetwork() {
+        File file = new File("data", "roads.csv");
+        if (!file.isFile()) {
+            return null;
+        }
+        try {
+            return RoadNetwork.load(file);
+        } catch (IOException | RuntimeException ex) {
+            System.err.println("roads.csv tidak bisa dimuat: " + ex.getMessage());
+            return null;
+        }
     }
 
     // ── Layout ─────────────────────────────────────────────────────────────
@@ -501,9 +527,74 @@ public class NavigationPanel extends JPanel {
         card.add(routeLabel("Ke"), g);
         g.gridx = 5; g.weightx = 1; g.insets = new Insets(0, 0, 0, 12);
         card.add(destBox, g);
-        g.gridx = 6; g.weightx = 0; g.insets = new Insets(0, 0, 0, 0);
+        int nextX = 6;
+        if (roadNetwork != null) {
+            g.gridx = nextX++; g.weightx = 0; g.insets = new Insets(0, 0, 0, 10);
+            card.add(buildModeSelector(), g);
+        }
+        g.gridx = nextX; g.weightx = 0; g.insets = new Insets(0, 0, 0, 0);
         card.add(findBtn, g);
         return card;
+    }
+
+    /** Pilihan moda: Jalan kaki / Kendaraan. */
+    private JPanel buildModeSelector() {
+        JPanel box = new JPanel(new GridLayout(1, TravelMode.values().length, 0, 0)) {
+            @Override protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(C[3]);
+                g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, getHeight(), getHeight());
+                g2.setColor(C[4]);
+                g2.setStroke(new BasicStroke(1.5f));
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, getHeight(), getHeight());
+                g2.dispose();
+            }
+        };
+        box.setOpaque(false);
+        box.setBorder(new EmptyBorder(3, 3, 3, 3));
+        TravelMode[] modes = TravelMode.values();
+        for (int i = 0; i < modes.length; i++) {
+            final TravelMode mode = modes[i];
+            JButton b = new JButton(mode.getLabel()) {
+                @Override protected void paintComponent(Graphics g) {
+                    if (travelMode == mode) {
+                        Graphics2D g2 = (Graphics2D) g.create();
+                        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                        g2.setColor(C[7]);
+                        g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, getHeight(), getHeight());
+                        g2.dispose();
+                    }
+                    super.paintComponent(g);
+                }
+            };
+            b.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+            b.setContentAreaFilled(false);
+            b.setBorderPainted(false);
+            b.setFocusPainted(false);
+            b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            b.setBorder(new EmptyBorder(5, 12, 5, 12));
+            b.addActionListener(e -> {
+                travelMode = mode;
+                refreshModeButtons();
+                if (locOf(startBox) != null && locOf(destBox) != null) {
+                    findRoute();
+                }
+            });
+            modeBtns[i] = b;
+            box.add(b);
+        }
+        refreshModeButtons();
+        return box;
+    }
+
+    private void refreshModeButtons() {
+        TravelMode[] modes = TravelMode.values();
+        for (int i = 0; i < modes.length; i++) {
+            if (modeBtns[i] == null) continue;
+            modeBtns[i].setForeground(modes[i] == travelMode ? C[8] : C[5]);
+            modeBtns[i].repaint();
+        }
     }
 
     private static JLabel routeLabel(String text) {
@@ -732,6 +823,11 @@ public class NavigationPanel extends JPanel {
         if (start == null) { showErr("Pilih lokasi awal terlebih dahulu."); return; }
         if (dest  == null) { showErr("Pilih lokasi tujuan terlebih dahulu."); return; }
 
+        if (roadNetwork != null) {
+            findRoadRoute(start, dest);
+            return;
+        }
+
         java.util.Optional<Route> result;
         try {
             result = finder.findShortestRoute(start.getId(), dest.getId());
@@ -764,6 +860,49 @@ public class NavigationPanel extends JPanel {
             if (i < locs.size() - 1) sb.append(" → ");
         }
         sb.append("\nTotal jarak: ").append(formatDist(route.getTotalDistance())).append(" m");
+        resultHeadline.setText("Rute ditemukan");
+        resultText.setText(sb.toString());
+        applyTheme();
+    }
+
+    /** Rute lewat jaringan jalan (Dijkstra pada roads.csv) sesuai moda yang dipilih. */
+    private void findRoadRoute(Location start, Location dest) {
+        if (start.getId().equals(dest.getId())) {
+            mapPanel.showEndpointsOnly(start, dest);
+            resultHeadline.setText("Sudah di lokasi tujuan");
+            resultText.setText("Anda sudah berada di " + start.getName() + " (0 m).");
+            applyTheme();
+            return;
+        }
+        Point2D.Double from = MapPanel.pinPointOf(start);
+        Point2D.Double to = MapPanel.pinPointOf(dest);
+        if (from == null || to == null) {
+            showErr("Pin untuk " + (from == null ? start.getName() : dest.getName())
+                    + " belum diatur di data/pins.csv.");
+            return;
+        }
+
+        java.util.Optional<RoadNetwork.Result> result = roadNetwork.findRoute(from, to, travelMode);
+        String modeLabel = travelMode.getLabel().toLowerCase(Locale.ROOT);
+        if (result.isEmpty()) {
+            resultHeadline.setText("Rute tidak tersedia");
+            resultText.setText("Tidak ada jalur " + modeLabel + " antara " + start.getName()
+                    + " dan " + dest.getName() + ".");
+            mapPanel.showEndpointsOnly(start, dest);
+            showErr("Rute dari " + start.getName() + " ke " + dest.getName() + " tidak tersedia.");
+            return;
+        }
+
+        RoadNetwork.Result route = result.get();
+        mapPanel.showRoadRoute(start, dest, route);
+        StringBuilder sb = new StringBuilder("Rute: ")
+                .append(start.getName()).append(" → ").append(dest.getName());
+        sb.append("\nTotal jarak: ").append(Math.round(route.totalMeters())).append(" m")
+                .append(" (± ").append(route.minutes()).append(" menit, ").append(modeLabel).append(")");
+        if (route.mode() == TravelMode.VEHICLE) {
+            sb.append("\nKendaraan: ").append(Math.round(route.vehicleMeters()))
+                    .append(" m · Jalan kaki: ").append(Math.round(route.walkMeters())).append(" m");
+        }
         resultHeadline.setText("Rute ditemukan");
         resultText.setText(sb.toString());
         applyTheme();
@@ -886,7 +1025,7 @@ public class NavigationPanel extends JPanel {
 
     private String subText(Location l) {
         if (l instanceof Building)  return "Gedung · " + l.getId();
-        if (l instanceof Room r)   return (r.getType() == Room.RoomType.LABORATORY ? "Lab" : "Kelas") + " · " + l.getId();
+        if (l instanceof Room r)   return (r.getType() == Room.RoomType.LABORATORY ? "Lab" : "Kelas") + " · " + r.getBuildingId();
         return l.getId();
     }
 
