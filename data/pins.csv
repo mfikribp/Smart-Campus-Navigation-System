@@ -1,0 +1,18 @@
+# Pin peta untuk SEMUA lokasi (gedung, kelas, lab, atau lokasi lain).
+# x,y = posisi pin; labelX,labelY = posisi label. Dapatkan angkanya dengan Shift+klik di peta.
+# Ruang yang tidak punya baris di sini akan memakai pin gedung induknya.
+# Contoh pin khusus ruang: FT1-2A,0.870,0.440,0.870,0.395
+id,x,y,labelX,labelY
+G01,0.235,0.885,0.235,0.840
+G02,0.362,0.760,0.362,0.715
+G03,0.365,0.615,0.365,0.570
+G04,0.182,0.609,0.182,0.564
+G05,0.147,0.714,0.147,0.669
+G06,0.641,0.408,0.641,0.363
+G07,0.802,0.402,0.802,0.357
+G08,0.867,0.432,0.867,0.387
+G09,0.940,0.452,0.940,0.407
+G10,0.775,0.521,0.775,0.476
+G11,0.626,0.471,0.626,0.426
+G12,0.679,0.498,0.679,0.453
+G13,0.737,0.163,0.737,0.118
