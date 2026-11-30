@@ -19,8 +19,7 @@ smart-campus-navigation/
 ├── data/
 │   ├── locations.csv
 │   ├── paths.csv
-│   ├── pins.csv
-│   └── roads.csv
+│   └── pins.csv
 ├── docs/
 │   ├── ARCHITECTURE.md
 │   ├── PRD.md
@@ -88,7 +87,6 @@ Berisi data kampus dan data peta dalam format CSV:
   lantai, dan hubungan ruang dengan gedung.
 - `paths.csv` — hubungan antar lokasi beserta jaraknya.
 - `pins.csv` — posisi pin dan label lokasi pada peta.
-- `roads.csv` — data jaringan jalan untuk perhitungan dan tampilan rute di peta.
 
 ### `docs/`
 

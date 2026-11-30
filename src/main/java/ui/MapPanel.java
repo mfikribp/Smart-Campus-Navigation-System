@@ -598,7 +598,6 @@ public class MapPanel extends JPanel {
         debugPoints.add(new Point2D.Double(nx, ny));
         double origX = (nx * 1280.0 - 36.0) / 648.0; // kebalikan dari mapX()
         System.out.printf(java.util.Locale.US, "pt(%.3f, %.3f),%n", origX, ny);
-        System.out.printf(java.util.Locale.US, "// pins.csv: ID,%.3f,%.3f,%.3f,%.3f%n", origX, ny, origX, ny - 0.045);
         repaint();
     }
 
@@ -979,39 +978,27 @@ public class MapPanel extends JPanel {
 
         // Waypoints mengikuti jalur jalan aspal & plaza yang terlihat pada peta
         edges.put("G01->G02", List.of(
-                pt(0.160, 0.900),   // pin Masjid (G01)
-                pt(0.141, 0.859),
-                pt(0.141, 0.841),
-                pt(0.143, 0.824),
-                pt(0.144, 0.793),
-                pt(0.147, 0.777),
-                pt(0.182, 0.774),
-                pt(0.210, 0.774),
-                pt(0.211, 0.762),
-                pt(0.206, 0.732),
-                pt(0.215, 0.725))); // pin Rektorat (G02)
+                pt(0.233, 0.853),   // jalur Masjid (G01) ke Rektorat (G02)
+                pt(0.222, 0.817),
+                pt(0.222, 0.789),
+                pt(0.243, 0.773),
+                pt(0.301, 0.773),
+                pt(0.363, 0.775),
+                pt(0.361, 0.759)));
 
         edges.put("G01->G03", List.of(
-                pt(0.160, 0.900),   // pin Masjid (G01)
-                pt(0.157, 0.894),
-                pt(0.158, 0.858),
-                pt(0.158, 0.847),
-                pt(0.133, 0.848),
-                pt(0.107, 0.848),
-                pt(0.096, 0.838),
-                pt(0.100, 0.814),
-                pt(0.109, 0.792),
-                pt(0.120, 0.753),
-                pt(0.128, 0.724),
-                pt(0.139, 0.687),
-                pt(0.148, 0.655),
-                pt(0.150, 0.627),
-                pt(0.158, 0.613),
-                pt(0.174, 0.619),
-                pt(0.185, 0.622),
-                pt(0.193, 0.616),
-                pt(0.202, 0.616),
-                pt(0.235, 0.625))); // pin Faperta (G03)
+                pt(0.231, 0.879),   // jalur Masjid (G01) ke Faperta (G03)
+                pt(0.235, 0.848),
+                pt(0.151, 0.854),
+                pt(0.128, 0.840),
+                pt(0.155, 0.805),
+                pt(0.185, 0.744),
+                pt(0.220, 0.666),
+                pt(0.247, 0.628),
+                pt(0.254, 0.612),
+                pt(0.296, 0.622),
+                pt(0.323, 0.612),
+                pt(0.354, 0.614)));
 
         edges.put("G01->G04", List.of(
                 pt(0.160, 0.900),   // pin Masjid (G01)
