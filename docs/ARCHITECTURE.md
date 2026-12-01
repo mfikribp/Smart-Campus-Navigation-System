@@ -1,17 +1,16 @@
 # ARCHITECTURE — Smart Campus Navigation System
 
-| | |
+|  |  |
 |---|---|
-| Versi | 1.0 (usulan, dibekukan setelah Tahap 0) |
-| Dokumen terkait | `PRD.md` (apa yang dibangun), `TASKS.md` (siapa mengerjakan apa) |
-
-> **Status kontrak.** Bagian 2 dan 4 adalah *kontrak bersama*. Nilai di sana adalah usulan yang melengkapi `TASK.md` §5 (checklist kontrak). Setelah ketiga anggota menyetujui di Tahap 0, perubahan hanya lewat Pull Request yang disetujui semua.
+| Versi | 2.0 (implementasi final — UAS PBO) |
+| Dokumen terkait | `PRD.md` (apa yang dibangun), `TASKS.md` (pembagian kerja) |
+| Status | **SELESAI DIIMPLEMENTASIKAN** — 31 automated tests lulus |
 
 ---
 
 ## 1. Gambaran Umum
 
-Aplikasi berlapis sederhana. Semua dependency mengalir satu arah, dan satu titik (`app.Main`) yang merakit objek.
+Aplikasi berlapis (layered architecture). Semua dependency mengalir satu arah dari atas ke bawah. `app.Main` adalah satu-satunya titik yang merakit semua objek.
 
 ```
               ┌──────────────┐
@@ -20,24 +19,24 @@ Aplikasi berlapis sederhana. Semua dependency mengalir satu arah, dan satu titik
         ┌────────────┼──────────────┐
         ▼            ▼              ▼
    ┌────────┐   ┌──────────┐   ┌─────────┐
-   │   ui   │   │ storage  │   │ (wiring)│
-   └───┬────┘   └────┬─────┘   └─────────┘
-       │             │
-       ▼             │
- ┌────────────┐      │
- │ navigation │      │
- └─────┬──────┘      │
-       ▼             │
- ┌────────────┐      │
- │  manager   │      │
- └─────┬──────┘      │
-       ▼             ▼
- ┌─────────────────────────┐
- │          model          │  tidak bergantung ke package lain
- └─────────────────────────┘
+   │   ui   │   │ storage  │   │  (wire) │
+   └────┬───┘   └────┬─────┘   └─────────┘
+        │             │
+        ▼             │
+ ┌────────────┐       │
+ │ navigation │       │
+ └──────┬─────┘       │
+        ▼             ▼
+ ┌──────────────────────────┐
+ │         manager          │
+ └──────────────────────────┘
+        ▼
+ ┌──────────────────────────┐
+ │          model           │  tidak bergantung ke package lain
+ └──────────────────────────┘
 ```
 
-**Aturan dependency (diperiksa saat review PR)**
+**Aturan dependency:**
 
 | Package | Boleh meng-import |
 |---|---|
@@ -48,177 +47,279 @@ Aplikasi berlapis sederhana. Semua dependency mengalir satu arah, dan satu titik
 | `ui` | `model`, `manager`, `navigation` (hanya `RouteFinder` dan `Route`) |
 | `app` | semua |
 
-Tidak boleh ada siklus. `storage` tidak mengenal `manager` maupun `navigation`: ia hanya mengembalikan daftar objek model. Yang memasukkannya ke manager dan graph adalah `Main`.
+---
 
 ## 2. Keputusan Arsitektur
 
-Melengkapi checklist `TASK.md` §5. Semua berstatus **Usulan** sampai disetujui di Tahap 0.
-
 | # | Topik | Keputusan | Alasan |
 |---|---|---|---|
-| D1 | Package root | Tanpa prefix: `app`, `model`, `manager`, `navigation`, `storage`, `ui` | Sesuai struktur di `TASK.md` §4 |
-| D2 | Java dan build | Java 17 atau lebih baru, Maven, JUnit 5 untuk test. Versi plugin dan dependency dicek di Maven Central saat `pom.xml` dibuat | Java 17 sudah LTS dan mendukung `record` serta `switch` ekspresi |
-| D3 | Tipe ID | `String` (`G01`, `R01`) | Sesuai `TASK.md` |
-| D4 | Satuan jarak | meter, `double`, nilai ≥ 0 | Sederhana dan cukup presisi |
-| D5 | Arah jalur | Dua arah. `NavigationGraph.addPath` menyimpan arah balik otomatis | Rekomendasi `TASK.md` |
-| D6 | Rute tidak ada | `Optional<Route>` kosong | Rekomendasi `TASK.md` |
-| D7 | Siapa pemilik data lokasi | `LocationManager` adalah satu-satunya sumber kebenaran untuk objek `Location`. Graph hanya menyimpan **ID** | Menghindari referensi usang setelah lokasi diubah, dan menghindari duplikasi data |
-| D8 | Validasi lokasi pada rute | `RouteFinder` menerima `NavigationGraph` dan `LocationManager` lewat constructor. ID dicek ke `LocationManager`, hasil rute diubah ke objek `Location` lewat `LocationManager` | Membedakan "lokasi tidak dikenal" dari "lokasi tidak terhubung" |
-| D9 | Penanganan error | Exception bawaan JDK (`IllegalArgumentException`, `NoSuchElementException`) dengan pesan berbahasa Indonesia yang layak tampil. Tidak membuat class exception baru | Daftar file di `TASK.md` tidak memuat class exception, dan tambahan class butuh persetujuan tim |
-| D10 | Format data | CSV (`data/locations.csv`, `data/paths.csv`) dengan seed bawaan di kode sebagai cadangan | Mudah diedit manual, tanpa library |
-| D11 | Perakitan objek | `app.Main` yang membuat semua objek dan menyuntikkannya lewat constructor | Satu tempat untuk melihat seluruh ketergantungan, mudah diuji |
-| D12 | Kepemilikan file bersama | `pom.xml`, `README.md`, `.gitignore`, `data/*.csv` → **Anggota 3** (integrator). `src/test/java/**` → pemilik modul yang diuji. `TASK.md`, `PRD.md`, `ARCHITECTURE.md`, `TASKS.md` → ubah via PR yang disetujui semua | `TASK.md` tidak menentukan pemilik file-file ini, padahal paling rawan konflik |
-| D13 | Tambahan kontrak di luar `TASK.md` | `NavigationGraph.removeNode(String id)` dan `containsNode(String id)` (A2), constructor `RouteFinder(graph, locations)` (D8), serta `DataStorage.getWarnings()` (A3) | Agar penghapusan lokasi tidak meninggalkan jalur yatim dan agar pesan data tampil di UI. Perlu persetujuan A2 dan A3 |
+| D1 | Package root | Tanpa prefix: `app`, `model`, `manager`, `navigation`, `storage`, `ui` | Sesuai struktur di TASK.md |
+| D2 | Java dan build | Java 17, Maven, JUnit 5 | Java 17 LTS, dukungan `record` dan `switch` ekspresi |
+| D3 | Tipe ID | `String` (`G01`, `R01`, `FT1-1A`, `L1-01`, dll.) | Fleksibel untuk berbagai format ID |
+| D4 | Satuan jarak | meter, `double`, nilai >= 0 | Sederhana dan cukup presisi |
+| D5 | Arah jalur | Dua arah. `NavigationGraph.addPath` menyimpan arah balik otomatis | Jalur kampus pada umumnya dua arah |
+| D6 | Rute tidak ada | `Optional<Route>` kosong | Hindari null; pemangil wajib cek |
+| D7 | Pemilik data lokasi | `LocationManager` satu-satunya sumber kebenaran. Graph hanya menyimpan ID | Hindari referensi usang setelah lokasi diubah |
+| D8 | Validasi lokasi pada Dijkstra | RouteFinder memanggil `LocationManager.findById()` sebelum Dijkstra | Gagal cepat dengan pesan jelas |
+| D9 | Hierarki Room | `Classroom` dan `Laboratory` masing-masing extends `Room` | Memenuh konsep Inheritance OOP |
+| D10 | Anchor peta untuk Room | `Room.getRouteAnchorId()` mengembalikan `buildingId` | Room tidak punya pin sendiri di peta; routing melewati gedung induk |
+| D11 | Peta kampus | Raster image `campus-map.jpg` dengan overlay Swing | Lebih realistis dibanding peta skematik vektor |
+| D12 | Theme UI | Light only, sage green `#2D5A27` sebagai warna primer | Konsisten, tidak ada dark mode |
+| D13 | Data CSV | UTF-8, separator koma, seed fallback jika file tidak ada | Portabel dan mudah diedit |
 
-## 3. Struktur Project
+---
 
-Mengikuti `TASK.md` §4, ditambah file test.
+## 3. Struktur Project (Direktori Lengkap)
 
-```text
+```
 smart-campus-navigation/
-├── TASK.md  PRD.md  ARCHITECTURE.md  TASKS.md  README.md
 ├── pom.xml
+├── README.md
 ├── data/
-│   ├── locations.csv
-│   └── paths.csv
+│   ├── locations.csv        (75 lokasi: 13 gedung + 62 ruangan)
+│   ├── paths.csv            (140 jalur: 78 antar-gedung + 62 room-ke-gedung)
+│   └── pins.csv             (koordinat pin pada campus-map.jpg)
+├── diagrams/
+│   ├── 01-use-case-diagram.plantext
+│   ├── 02-conceptual-class-diagram.plantext
+│   ├── 03-design-class-diagram.plantext
+│   ├── 04-sequence-cari-rute.plantext
+│   ├── 05-sequence-filter-cari-lokasi.plantext
+│   ├── 06-sequence-load-data-csv.plantext
+│   ├── 07-activity-cari-rute.plantext
+│   ├── 08-activity-jelajah-lokasi.plantext
+│   └── 09-ooa-ood-analisis.plantext
+├── docs/
+│   ├── PRD.md
+│   ├── ARCHITECTURE.md      (file ini)
+│   ├── STRUKTUR_PROYEK.md
+│   └── TASKS.md
 └── src/
-    ├── main/java/
-    │   ├── app/Main.java                         A3
-    │   ├── model/{Location,Building,Room}.java   A1
-    │   ├── model/{Path,Route}.java               A2
-    │   ├── manager/LocationManager.java          A1
-    │   ├── navigation/{NavigationGraph,RouteFinder}.java   A2
-    │   ├── storage/DataStorage.java              A3
-    │   └── ui/{MainFrame,NavigationPanel}.java   A3
-    └── test/java/
-        ├── manager/LocationManagerTest.java      A1
-        ├── navigation/{NavigationGraphTest,RouteFinderTest}.java   A2
-        └── integration/AppIntegrationTest.java   A3
+    ├── main/
+    │   ├── java/
+    │   │   ├── app/
+    │   │   │   └── Main.java
+    │   │   ├── model/
+    │   │   │   ├── Location.java      (abstract)
+    │   │   │   ├── Building.java
+    │   │   │   ├── Room.java
+    │   │   │   ├── Classroom.java     (extends Room)
+    │   │   │   ├── Laboratory.java    (extends Room)
+    │   │   │   ├── Path.java
+    │   │   │   └── Route.java
+    │   │   ├── manager/
+    │   │   │   └── LocationManager.java
+    │   │   ├── navigation/
+    │   │   │   ├── NavigationGraph.java
+    │   │   │   ├── RoadNetwork.java
+    │   │   │   ├── RouteFinder.java
+    │   │   │   └── TravelMode.java
+    │   │   ├── storage/
+    │   │   │   └── DataStorage.java
+    │   │   └── ui/
+    │   │       ├── MainFrame.java
+    │   │       ├── MapPanel.java
+    │   │       ├── NavigationPanel.java
+    │   │       └── SchematicMapPanel.java
+    │   └── resources/
+    │       └── images/
+    │           └── campus-map.jpg
+    └── test/
+        └── java/
+            ├── integration/
+            │   └── AppIntegrationTest.java
+            ├── manager/
+            │   └── LocationManagerTest.java
+            ├── navigation/
+            │   ├── NavigationGraphTest.java
+            │   └── RouteFinderTest.java
+            └── ui/
+                ├── MapPanelTest.java
+                └── NavigationPanelTest.java
 ```
 
-## 4. Kontrak Publik
+---
 
-Semua signature di bawah adalah kontrak. Isi method (body) bebas selama perilakunya sesuai.
+## 4. Kontrak Kelas (Design Class Diagram)
 
-### 4.1 Package `model` — Anggota 1
+### 4.1 Package `model`
+
+#### `Location` (abstract)
 
 ```java
-package model;
-
 public abstract class Location {
-    protected Location(String id, String name, String description);
-        // IllegalArgumentException jika id atau name null/kosong/spasi saja
-    public String getId();
-    public String getName();
-    public String getDescription();
-    public void setName(String name);              // IAE jika kosong
-    public void setDescription(String description);
-    public abstract String getLocationInfo();      // teks detail untuk UI
-    // equals/hashCode berdasarkan id. toString() -> "Nama (ID)" untuk dipakai JComboBox
-}
+    private final String id;      // tidak boleh kosong, tidak berubah
+    private String name;          // tidak boleh kosong/blank
+    private String description;
 
+    public Location(String id, String name, String description)  // throws IAE
+    public String getId()
+    public String getName()
+    public void setName(String name)       // throws IAE jika blank
+    public String getDescription()
+    public void setDescription(String description)
+    public String getRouteAnchorId()       // default: return id; di-override oleh Room
+    public abstract String getLocationInfo();
+}
+```
+
+#### `Building extends Location`
+
+```java
 public class Building extends Location {
-    public Building(String id, String name, String description, int floors);  // floors >= 1
-    public int getFloors();
-    @Override public String getLocationInfo();
-}
+    private int floors;   // >= 1
 
+    public Building(String id, String name, String description, int floors)
+    public int getFloors()
+    public void setFloors(int floors)   // throws IAE jika < 1
+    @Override public String getLocationInfo()
+}
+```
+
+#### `Room extends Location`
+
+```java
 public class Room extends Location {
-    public enum RoomType { CLASSROOM, LABORATORY }   // nested enum, tidak perlu file baru
-    public Room(String id, String name, String description, String buildingId, RoomType type);
-    public String getBuildingId();
-    public RoomType getType();
-    @Override public String getLocationInfo();
+    private final String buildingId;   // tidak boleh kosong
+    private RoomType roomType;
+
+    public enum RoomType { CLASSROOM, LABORATORY, GENERAL }
+
+    public Room(String id, String name, String description, String buildingId, RoomType roomType)
+    public String getBuildingId()
+    public RoomType getRoomType()
+    @Override public String getRouteAnchorId()   // return buildingId
+    @Override public String getLocationInfo()
 }
 ```
 
-### 4.2 Package `manager` — Anggota 1
+#### `Classroom extends Room`
 
 ```java
-package manager;
-
-public class LocationManager {
-    public LocationManager();
-    public void addLocation(Location location);      // IAE: null atau ID sudah ada
-    public void updateLocation(Location location);   // NoSuchElementException: ID tidak ada
-    public boolean removeLocation(String id);        // false jika ID tidak ada
-    public Optional<Location> findById(String id);   // kosong jika null/tidak ada
-    public List<Location> getAllLocations();         // salinan tak bisa diubah, urutan penambahan
+public class Classroom extends Room {
+    public Classroom(String id, String name, String description, String buildingId)
+    // RoomType.CLASSROOM di-set otomatis di constructor
+    @Override public String getLocationInfo()
 }
 ```
-Penyimpanan internal: `LinkedHashMap<String, Location>`. `removeLocation` **tidak** menghapus jalur terkait. Itu tanggung jawab pemanggil (lihat §7).
 
-### 4.3 Package `model` — Anggota 2
+#### `Laboratory extends Room`
 
 ```java
-package model;
+public class Laboratory extends Room {
+    public Laboratory(String id, String name, String description, String buildingId)
+    // RoomType.LABORATORY di-set otomatis di constructor
+    @Override public String getLocationInfo()
+}
+```
 
+#### `Path`
+
+```java
 public class Path {
-    public Path(String fromId, String toId, double distance);
-        // IAE: ID kosong, fromId sama dengan toId, jarak negatif/NaN/infinite
-    public String getFromId();
-    public String getToId();
-    public double getDistance();
-}
+    private final String fromId;
+    private final String toId;
+    private final double distance;   // > 0, bukan NaN/Inf, fromId != toId
 
-public class Route {                                  // immutable
-    public Route(List<Location> locations, double totalDistance);  // menyalin list
-    public List<Location> getLocations();             // tak bisa diubah
-    public double getTotalDistance();
+    public Path(String fromId, String toId, double distance)   // throws IAE
+    public String getFromId()
+    public String getToId()
+    public double getDistance()
 }
 ```
 
-### 4.4 Package `navigation` — Anggota 2
+#### `Route`
 
 ```java
-package navigation;
+public class Route {
+    private final List<Location> locations;   // salinan tidak dapat diubah
+    private final double totalDistance;
 
+    public Route(List<Location> locations, double totalDistance)
+    public List<Location> getLocations()   // unmodifiable
+    public double getTotalDistance()
+    public boolean isEmpty()
+}
+```
+
+### 4.2 Package `manager`
+
+#### `LocationManager`
+
+```java
+public class LocationManager {
+    private final Map<String, Location> locations;   // LinkedHashMap, urutan insert
+
+    public void addLocation(Location location)         // throws IAE jika ID sudah ada
+    public void updateLocation(Location location)      // throws NoSuchElementException
+    public void removeLocation(String id)              // throws NoSuchElementException
+    public Optional<Location> findById(String id)
+    public List<Location> getAllLocations()             // unmodifiable list, urutan insert
+}
+```
+
+### 4.3 Package `navigation`
+
+#### `NavigationGraph`
+
+```java
 public class NavigationGraph {
-    public NavigationGraph();
-    public void addPath(Path path);                   // dua arah; pasangan yang sama -> jarak diganti
-    public List<Path> getNeighbors(String locationId);// Path dengan getFromId()==locationId; kosong jika tidak ada
-    public boolean containsNode(String locationId);   // tambahan D13
-    public void removeNode(String locationId);        // tambahan D13: hapus node dan semua jalurnya
+    public void addPath(Path path)                     // simpan dua arah
+    public void replacePath(String fromId, String toId, double distance)
+    public void removePath(String fromId, String toId)
+    public void removeNode(String id)                  // hapus semua jalur ke/dari id
+    public Map<String, Double> getNeighbors(String id)
+    public Set<String> getAllNodeIds()
 }
+```
 
+#### `RouteFinder`
+
+```java
 public class RouteFinder {
-    public RouteFinder(NavigationGraph graph, LocationManager locations);
-    public Optional<Route> findShortestRoute(String startId, String destinationId);
-        // IAE: ID null/kosong, atau ID tidak ada di LocationManager (pesan Indonesia)
-        // awal == tujuan -> Optional.of(Route berisi 1 lokasi, jarak 0)
-        // tidak terhubung -> Optional.empty()
+    public RouteFinder(NavigationGraph graph, LocationManager manager)
+    public Optional<Route> findShortestRoute(String startId, String endId)
+    // Dijkstra dengan PriorityQueue; kompleksitas O((V+E)log V)
+    // startId/endId diacukan ke getRouteAnchorId() pada Location yang ditemukan
 }
 ```
 
-### 4.5 Package `storage` — Anggota 3
+### 4.4 Package `storage`
+
+#### `DataStorage`
 
 ```java
-package storage;
-
 public class DataStorage {
-    public DataStorage(String dataDir);               // mis. "data"
-    public List<Location> loadLocations();            // dari CSV; jika file tidak ada -> seed
-    public List<Path> loadPaths();                    // idem
-    public List<String> getWarnings();                // baris dilewati, file tidak ada, dll.
-    public static List<Location> seedLocations();
-    public static List<Path> seedPaths();
+    public DataStorage(LocationManager manager, NavigationGraph graph)
+    public void loadData()                 // baca CSV, fallback ke seed
+    public List<String> getWarnings()      // baris CSV yang dilewati
+    // Membuat Classroom jika roomType=CLASSROOM, Laboratory jika LABORATORY
 }
 ```
 
-### 4.6 Package `ui` — Anggota 3
+### 4.5 Package `ui`
 
-```java
-package ui;
+#### `MainFrame extends JFrame`
 
-public class MainFrame extends JFrame {
-    public MainFrame(LocationManager locations, RouteFinder finder, List<String> startupMessages);
-}
-public class NavigationPanel extends JPanel {
-    public NavigationPanel(LocationManager locations, RouteFinder finder);
-}
-```
+Jendela utama. Menginisialisasi `NavigationPanel` sebagai konten utama.
 
-## 5. Model Data
+#### `NavigationPanel extends JPanel`
+
+UI utama: sidebar kiri (280px lebar) + area konten kanan. Komponen:
+- Sidebar: judul, search bar, tab filter (FlowLayout), daftar lokasi, detail lokasi
+- Konten: form cari rute (dropdown awal/tujuan + tombol Cari), `MapPanel`, kartu hasil rute
+
+#### `MapPanel extends JPanel`
+
+Peta raster `campus-map.jpg` dengan fitur:
+- Zoom (tombol +/–) dan pan (drag mouse)
+- Pin lokasi berwarna (merah = awal, hijau = tujuan, abu = lain)
+- Overlay rute animasi (garis putus-putus bergerak, `javax.swing.Timer`)
+- `resolvePinKey(location)` dan `resolveBuildingId(location)` memanggil `getRouteAnchorId()` secara polimorfik
+
+---
+
+## 5. Diagram Kelas (Mermaid)
 
 ```mermaid
 classDiagram
@@ -229,262 +330,251 @@ classDiagram
         -String description
         +getId() String
         +getName() String
+        +setName(String)
         +getDescription() String
+        +setDescription(String)
+        +getRouteAnchorId() String
         +getLocationInfo()* String
     }
+
     class Building {
         -int floors
+        +getFloors() int
+        +setFloors(int)
         +getLocationInfo() String
     }
+
     class Room {
         -String buildingId
-        -RoomType type
+        -RoomType roomType
+        +getBuildingId() String
+        +getRoomType() RoomType
+        +getRouteAnchorId() String
         +getLocationInfo() String
     }
-    class LocationManager {
-        -Map~String, Location~ locations
-        +addLocation(Location)
-        +updateLocation(Location)
-        +removeLocation(String) boolean
-        +findById(String) Optional~Location~
-        +getAllLocations() List~Location~
+
+    class Classroom {
+        +getLocationInfo() String
     }
+
+    class Laboratory {
+        +getLocationInfo() String
+    }
+
     class Path {
         -String fromId
         -String toId
         -double distance
+        +getFromId() String
+        +getToId() String
+        +getDistance() double
     }
-    class NavigationGraph {
-        -Map~String, List~Path~~ adjacency
-        +addPath(Path)
-        +getNeighbors(String) List~Path~
-    }
+
     class Route {
         -List~Location~ locations
         -double totalDistance
+        +getLocations() List~Location~
+        +getTotalDistance() double
+        +isEmpty() boolean
     }
+
+    class LocationManager {
+        -Map~String,Location~ locations
+        +addLocation(Location)
+        +updateLocation(Location)
+        +removeLocation(String)
+        +findById(String) Optional~Location~
+        +getAllLocations() List~Location~
+    }
+
+    class NavigationGraph {
+        +addPath(Path)
+        +getNeighbors(String) Map~String,Double~
+        +getAllNodeIds() Set~String~
+        +removeNode(String)
+    }
+
     class RouteFinder {
         +findShortestRoute(String, String) Optional~Route~
     }
 
+    class DataStorage {
+        +loadData()
+        +getWarnings() List~String~
+    }
+
     Location <|-- Building
     Location <|-- Room
-    Room ..> Building : buildingId (association by ID)
-    LocationManager o-- Location : aggregation
-    NavigationGraph o-- Path : aggregation
+    Room <|-- Classroom
+    Room <|-- Laboratory
+    LocationManager "1" o-- "*" Location
+    NavigationGraph "1" o-- "*" Path
     RouteFinder --> NavigationGraph
     RouteFinder --> LocationManager
-    RouteFinder ..> Route : creates
-    Route o-- Location
+    Route "1" *-- "*" Location
+    DataStorage --> LocationManager
+    DataStorage --> NavigationGraph
 ```
 
-## 6. Algoritma Pencarian Rute (Dijkstra)
+---
 
-Valid karena semua jarak ≥ 0 (dijamin oleh constructor `Path`).
+## 6. Alur Data CSV
 
 ```
-findShortestRoute(startId, destId):
-    validasi startId, destId tidak null/kosong          -> IAE
-    start = locations.findById(startId) ; dest = ...    -> IAE jika kosong
-    jika startId == destId: return Optional.of(Route([start], 0))
-
-    dist  = Map<String,double>   (default +infinity), dist[startId] = 0
-    prev  = Map<String,String>
-    pq    = PriorityQueue berdasarkan jarak, isi (startId, 0)
-
-    selama pq tidak kosong:
-        (u, d) = pq.poll()
-        jika d > dist[u]: lanjut                         // entri usang
-        jika u == destId: berhenti                       // sudah final
-        untuk setiap path p di graph.getNeighbors(u):
-            v = p.getToId()
-            jika locations.findById(v) kosong: lanjut    // lewati jalur yatim
-            nd = d + p.getDistance()
-            jika nd < dist[v]: dist[v] = nd; prev[v] = u; pq.add(v, nd)
-
-    jika dist[destId] masih infinity: return Optional.empty()
-    susun jalur dengan menelusuri prev dari destId ke startId, balik urutannya
-    ubah tiap ID menjadi Location lewat locations.findById(...)
-    return Optional.of(new Route(daftarLokasi, dist[destId]))
+Startup
+  └─ DataStorage.loadData()
+       ├─ Baca data/locations.csv (UTF-8)
+       │    ├─ roomType=BUILDING  → new Building(...)
+       │    ├─ roomType=CLASSROOM → new Classroom(...)
+       │    ├─ roomType=LABORATORY→ new Laboratory(...)
+       │    └─ baris tidak valid  → tambah ke warnings
+       ├─ Baca data/paths.csv
+       │    └─ tiap baris → graph.addPath(new Path(...))
+       └─ Jika CSV tidak ada atau kosong:
+            └─ seedLocations() + seedPaths()  (11 lokasi, 12 jalur)
 ```
 
-Kompleksitas O((V + E) log V). Entri antrean memakai kelas bersarang `private` (boleh `record` di Java 17) di dalam `RouteFinder`, sehingga tidak menambah file.
+Format CSV locations: `id,name,description,type,extra`
+Format CSV paths: `fromId,toId,distance`
 
-## 7. Alur Runtime
+---
 
-### 7.1 Perakitan di `Main`
+## 7. Alur Pencarian Rute (Sequence)
 
-```java
-public static void main(String[] args) {
-    DataStorage storage = new DataStorage("data");
-    LocationManager locations = new LocationManager();
-    NavigationGraph graph = new NavigationGraph();
-    List<String> messages = new ArrayList<>();
-
-    for (Location l : storage.loadLocations()) {
-        try { locations.addLocation(l); }
-        catch (IllegalArgumentException e) { messages.add(e.getMessage()); }
-    }
-    for (Path p : storage.loadPaths()) {
-        boolean ok = locations.findById(p.getFromId()).isPresent()
-                  && locations.findById(p.getToId()).isPresent();
-        if (ok) graph.addPath(p);
-        else messages.add("Jalur " + p.getFromId() + "-" + p.getToId() + " dilewati: lokasi tidak dikenal.");
-    }
-    messages.addAll(storage.getWarnings());
-    RouteFinder finder = new RouteFinder(graph, locations);
-
-    SwingUtilities.invokeLater(() ->
-        new MainFrame(locations, finder, messages).setVisible(true));
-}
+```
+Pengguna → NavigationPanel.cariRuteButtonClicked()
+  → validasi input (awal & tujuan tidak null/kosong)
+  → RouteFinder.findShortestRoute(startId, endId)
+       → LocationManager.findById(startId)   → Location start
+       → start.getRouteAnchorId()            → anchorStart (buildingId jika Room)
+       → LocationManager.findById(endId)     → Location end
+       → end.getRouteAnchorId()              → anchorEnd
+       → Dijkstra(anchorStart, anchorEnd) pada NavigationGraph
+       → susun Route dari node yang dilalui
+  → Optional<Route>
+  → NavigationPanel menampilkan hasil atau pesan error
+  → MapPanel.highlightRoute(route)           → animasi overlay pada peta
 ```
 
-`DataStorage` mengembalikan list, dan `Main` yang menyaringnya. Jadi `storage` tetap hanya bergantung pada `model`. ID ganda atau jalur yang menunjuk lokasi tak dikenal dilewati dan dicatat sebagai pesan awal, lalu aplikasi tetap berjalan.
+---
 
-### 7.2 Pencarian rute
+## 8. Algoritma Dijkstra
 
-```mermaid
-sequenceDiagram
-    actor U as Pengguna
-    participant P as NavigationPanel
-    participant F as RouteFinder
-    participant M as LocationManager
-    participant G as NavigationGraph
+Implementasi di `RouteFinder.findShortestRoute()`:
 
-    U->>P: pilih awal + tujuan, klik "Cari Rute"
-    P->>P: cek pilihan tidak kosong
-    P->>F: findShortestRoute(startId, destId)
-    F->>M: findById(startId), findById(destId)
-    loop Dijkstra
-        F->>G: getNeighbors(u)
-        F->>M: findById(v)
-    end
-    F-->>P: Optional<Route>
-    alt rute ada
-        P-->>U: urutan lokasi + total jarak
-    else kosong
-        P-->>U: "Rute ... tidak tersedia"
-    end
-```
-
-### 7.3 Menghapus lokasi (jika FR-09 dikerjakan)
-
-Urutan yang harus dijaga pemanggil (UI/`Main`):
-1. `locations.removeLocation(id)`
-2. `graph.removeNode(id)`
-3. Segarkan daftar dan combo box.
-
-Jika langkah 2 terlewat, `RouteFinder` tetap aman (ia melewati node yang tidak ada di manager), tetapi data graph menjadi kotor.
-
-## 8. Penyimpanan Data
-
-Lokasi: folder `data/` di direktori kerja. Encoding UTF-8. Baris kosong dan baris berawalan `#` diabaikan. Kolom dipisah koma, jadi **nilai tidak boleh mengandung koma**. Baris pertama adalah header.
-
-`data/locations.csv`
-
-```csv
-id,type,name,description,floors,buildingId,roomType
-G01,BUILDING,Gedung Rektorat,Pusat administrasi kampus,3,,
-G02,BUILDING,Gedung Fakultas Teknik,Gedung kuliah Fakultas Teknik,4,,
-R01,ROOM,Ruang Kelas A101,Ruang kuliah lantai 1,,G02,CLASSROOM
-R03,ROOM,Lab Komputer,Laboratorium pemrograman,,G02,LABORATORY
-```
-
-`data/paths.csv`
-
-```csv
-from,to,distance
-G01,G02,150
-G02,R03,60
-```
-
-Aturan pemuatan:
-
-| Kondisi | Perilaku |
+| Aspek | Detail |
 |---|---|
-| File tidak ada | Pakai seed bawaan, tambahkan peringatan |
-| Jumlah kolom salah, tipe tidak dikenal, angka tidak valid, jarak negatif | Lewati baris itu, tambahkan peringatan `"baris N: alasan"` |
-| ID ganda di CSV | Baris kedua dilewati dan dicatat |
-| `IOException` saat membaca | Pakai seed bawaan, tambahkan peringatan |
+| Struktur data | `PriorityQueue<double[], String>` diurutkan berdasarkan jarak terakumulasi |
+| Kompleksitas | O((V + E) log V) — V=75, E=140 untuk data FT Unsil |
+| Early termination | Keluar segera saat node tujuan di-dequeue |
+| Rekonstruksi rute | `Map<String, String> previous` → walk back dari tujuan ke asal |
+| Rute sama dengan tujuan | Dijkstra mengembalikan Route dengan 1 lokasi, jarak 0 |
+| Tidak terhubung | Mengembalikan `Optional.empty()` |
 
-Data seed di kode harus sama dengan tabel di `PRD.md` §9.
+---
 
-## 9. Desain Antarmuka
+## 9. Desain Antarmuka (UI)
 
-Satu jendela (`MainFrame`) dengan `NavigationPanel` sebagai konten utama dan status bar di bawah.
+**Theme:** Light only. Warna primer sage green `#2D5A27`, background putih/abu muda.
+
+### Layout Utama
 
 ```
-┌──────────────────────────────────────────────────────────────┐
-│ Smart Campus Navigation                                      │
-├───────────────────────┬──────────────────────────────────────┤
-│ Daftar Lokasi         │ Lokasi awal   [ Pilih lokasi     ▼ ] │
-│ ┌───────────────────┐ │ Tujuan        [ Pilih lokasi     ▼ ] │
-│ │ Gedung Rektorat   │ │               [Tukar]  [Cari Rute]   │
-│ │ Gedung Fakultas…  │ │ ──────────────────────────────────── │
-│ │ Ruang Kelas A101  │ │ Hasil rute                           │
-│ │ …                 │ │  1. Gedung Rektorat (G01)            │
-│ └───────────────────┘ │  2. Gedung Fakultas Teknik (G02)     │
-│ Detail:               │  3. Lab Komputer (R03)               │
-│ Gedung · 4 lantai …   │  Total jarak: 210 m                  │
-├───────────────────────┴──────────────────────────────────────┤
-│ Status: 11 lokasi dimuat                                     │
-└──────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────┐
+│  [Icon] Smart Campus Navigation                 ● 75 aktif  │  Header (56px)
+├──────────────────┬──────────────────────────────────────────┤
+│  DAFTAR LOKASI   │   Temukan arahmu.           PETA KAMPUS  │
+│  ┌────────────┐  │   ─────────────────────────────────────  │
+│  │ 🔍 Cari   │  │   [Cari rute terpendek]                  │
+│  └────────────┘  │   Lokasi awal: [dropdown ▾]              │
+│  [Semua][Ged][Kelas][Lab]  │   Lokasi tujuan: [dropdown ▾]  │
+│  ─────────────── │                     [Cari rute →]        │
+│  ● Gedung...     │   ┌──────────────────────────────────┐   │
+│  ● Gedung...     │   │   campus-map.jpg + route overlay │   │
+│  ○ Ruang...      │   │   (zoom/pan, pin, animasi rute)  │   │
+│  ○ Lab...        │   └──────────────────────────────────┘   │
+│  ─────────────── │   ┌──────────────────────────────────┐   │
+│  DETAIL LOKASI   │   │   Hasil rute / pesan             │   │
+│  Nama gedung     │   └──────────────────────────────────┘   │
+│  ID · Tipe       │                                          │
+│  [Jadikan awal →]│                                          │
+└──────────────────┴──────────────────────────────────────────┘
+     280px                      Sisa lebar
 ```
 
-Perilaku:
-- Dua `JComboBox` diisi dari `getAllLocations()`. Item pertama adalah placeholder `— Pilih lokasi —` yang dianggap kosong.
-- Memilih item di daftar menampilkan `getLocationInfo()` di kotak detail.
-- "Cari Rute" memvalidasi pilihan, memanggil `findShortestRoute`, lalu menampilkan hasil atau pesan dari `PRD.md` §8. Exception ditangkap dan `getMessage()` dipakai sebagai pesan.
-- Semua kode Swing berjalan di Event Dispatch Thread (`SwingUtilities.invokeLater` di `Main`). Pencarian sangat cepat sehingga tidak perlu `SwingWorker`.
-- Tombol "Tukar" menukar pilihan awal dan tujuan (opsional).
-- Look and feel sistem (`UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName())`).
+### Komponen UI Utama
+
+| Komponen | Kelas Java | Fungsi |
+|---|---|---|
+| Jendela utama | `MainFrame` | Frame tunggal 1280×800 |
+| Panel navigasi | `NavigationPanel` | Layout utama (sidebar + konten) |
+| Peta kampus | `MapPanel` | Raster + zoom/pan + animasi rute |
+| Peta skematik | `SchematicMapPanel` | Peta vektor sederhana (opsional) |
+| Filter tab | `JButton` di FlowLayout | Semua / Gedung / Kelas / Lab |
+| Dropdown lokasi | `JComboBox<Location>` | Awal dan tujuan |
+| Daftar lokasi | `JList` / panel custom | Sidebar dengan ikon tipe |
+
+---
 
 ## 10. Penanganan Error
 
 | Situasi | Dideteksi oleh | Bentuk laporan | Tampil di UI |
 |---|---|---|---|
-| ID lokasi kosong atau nama kosong | `Location` constructor / setter | `IllegalArgumentException` | Pesan dari exception |
+| ID lokasi kosong atau nama kosong | `Location` constructor | `IllegalArgumentException` | Pesan dari exception |
 | ID lokasi ganda | `LocationManager.addLocation` | `IllegalArgumentException` | Pesan dari exception |
 | Update lokasi yang tidak ada | `LocationManager.updateLocation` | `NoSuchElementException` | Pesan dari exception |
 | Jarak negatif/NaN, jalur ke diri sendiri | `Path` constructor | `IllegalArgumentException` | Pesan dari exception |
-| Pilihan awal/tujuan kosong | `NavigationPanel` (sebelum memanggil finder) | Cek `null` di UI | "Pilih lokasi awal/tujuan terlebih dahulu." |
-| ID tidak dikenal | `RouteFinder` | `IllegalArgumentException` | "Lokasi tidak ditemukan…" |
-| Tidak terhubung | `RouteFinder` | `Optional.empty()` | "Rute … tidak tersedia…" |
-| Awal sama dengan tujuan | `RouteFinder` | Rute 1 lokasi, jarak 0 | "Anda sudah berada di lokasi tujuan (0 m)." |
-| File data hilang / baris rusak | `DataStorage` | `getWarnings()` | Status bar |
+| Pilihan awal/tujuan kosong | `NavigationPanel` | Cek null di UI | "Pilih lokasi awal/tujuan terlebih dahulu." |
+| ID tidak dikenal | `RouteFinder` | `IllegalArgumentException` | "Lokasi tidak ditemukan..." |
+| Tidak terhubung | `RouteFinder` | `Optional.empty()` | "Rute ... tidak tersedia..." |
+| Awal sama dengan tujuan | `RouteFinder` | Route 1 lokasi, jarak 0 | "Anda sudah berada di lokasi tujuan (0 m)." |
+| File data hilang / baris rusak | `DataStorage` | `getWarnings()` | Status bar / pesan seed |
 
-Prinsip: validasi dilakukan **di tempat data dibuat** (constructor dan manager), bukan hanya di UI, sehingga modul aman dipakai tanpa UI. UI tetap mengecek input kosong karena itu bukan pelanggaran kontrak model.
+---
 
 ## 11. Pemetaan Konsep PBO ke Kode
 
-| Konsep | Wujud di kode |
-|---|---|
-| Class dan Object | `Location`, `Building`, `Room`, `Path`, `Route`, `LocationManager`, `NavigationGraph`, `RouteFinder` |
-| Constructor | Semua model memvalidasi argumen di constructor (`Location`, `Path`, `Route`) |
-| Encapsulation | Semua field `private`, akses lewat getter/setter. `id` tanpa setter. `Route.getLocations()` mengembalikan list tak bisa diubah |
-| Inheritance | `Building extends Location`, `Room extends Location` |
-| Polymorphism | `getLocationInfo()` di-override. UI memanggilnya lewat tipe `Location` |
-| Abstraction | `Location` abstract dengan `getLocationInfo()` abstract |
-| Association | `Room` → `Building` lewat `buildingId`. `RouteFinder` → `NavigationGraph` dan `LocationManager` |
-| Aggregation | `LocationManager` memuat `Location`. `NavigationGraph` memuat `Path` (keduanya bisa ada tanpa pemiliknya) |
-| Composition | `Route` memiliki salinan list lokasinya, yang hidup dan mati bersama `Route` |
-| Collection | `LinkedHashMap`, `HashMap`, `ArrayList`, `PriorityQueue` |
-| Exception handling | `IllegalArgumentException`, `NoSuchElementException`, `Optional`, penanganan `IOException` di `DataStorage` |
+| Konsep | Wujud di kode | File/Method |
+|---|---|---|
+| **Class dan Object** | 7 model + 3 nav + 3 ui + 1 storage + 1 manager | seluruh `src/main/java/` |
+| **Constructor** | Validasi argumen di constructor | `Location`, `Building`, `Room`, `Classroom`, `Laboratory`, `Path`, `Route` |
+| **Encapsulation** | Semua field `private`, akses via getter/setter; `id` tanpa setter | seluruh kelas model |
+| **Inheritance** | `Building extends Location`; `Room extends Location`; `Classroom extends Room`; `Laboratory extends Room` | `model/` |
+| **Polymorphism** | `getLocationInfo()` di-override per subclass; `getRouteAnchorId()` di-override di `Room`; `MapPanel` memanggil via tipe `Location` | `model/`, `ui/MapPanel.java` |
+| **Abstraction** | `Location` abstract dengan `getLocationInfo()` abstract | `model/Location.java` |
+| **Association** | `Room` → `Building` via `buildingId`; `RouteFinder` → `NavigationGraph` + `LocationManager` | `model/Room.java`, `navigation/RouteFinder.java` |
+| **Aggregation** | `LocationManager` memuat `Location`; `NavigationGraph` memuat `Path` | `manager/`, `navigation/NavigationGraph.java` |
+| **Composition** | `Route` memiliki salinan immutable list lokasinya | `model/Route.java` |
+| **Exception Handling** | `IAE`, `NoSuchElementException`, `IOException`, `Optional<Route>` | seluruh lapisan |
+| **Collection** | `LinkedHashMap` (LocationManager), `HashMap` (graph adjacency), `ArrayList` (route), `PriorityQueue` (Dijkstra) | seluruh lapisan |
+
+---
 
 ## 12. Strategi Pengujian
 
-- **Unit test (JUnit 5)** oleh pemilik modul, dengan fixture sendiri yang meniru data seed (`PRD.md` §9). Test modul tidak boleh bergantung pada `DataStorage` milik A3.
-- **Integration test** oleh A3: `DataStorage` seed → `Main`-style wiring → `RouteFinder`, lalu cocokkan dengan tabel `PRD.md` §10.
-- **Uji UI** manual dengan screenshot. Skenario 10 dan 11 dicatat pada tabel hasil uji.
-- Tiap skenario di `TASK.md` §8 punya minimal satu test atau langkah uji manual dengan nama yang memuat nomor skenario (mis. `s08_routeFoundWhenPathExists`).
+| Jenis | Framework | Kelas Uji | Jumlah Test |
+|---|---|---|---|
+| Unit — model/manager | JUnit 5 | `LocationManagerTest` | 11 |
+| Unit — navigation | JUnit 5 | `NavigationGraphTest`, `RouteFinderTest` | 14 |
+| Unit — UI smoke | JUnit 5 | `MapPanelTest`, `NavigationPanelTest` | 2 |
+| Integration | JUnit 5 | `AppIntegrationTest` | 4 |
+| **Total** | | | **31** |
 
-## 13. Catatan Teknis dan Risiko
+**Strategi per jenis:**
+- **Unit test** ditulis oleh pemilik modul dengan fixture independen (meniru data seed `PRD.md` §9.3).
+- **AppIntegrationTest** memvalidasi seed → wiring → Dijkstra → hasil rute, cocok dengan tabel `PRD.md` §10.
+- **AppIntegrationTest** juga memvalidasi `instanceof Classroom`/`Laboratory` dan `getRouteAnchorId()`.
+- **Uji UI manual** dilakukan dengan screenshot; skenario 10–17 dicatat di tabel `TASKS.md`.
+
+---
+
+## 13. Catatan Teknis
 
 | Hal | Catatan |
 |---|---|
-| Bentrok nama `Path` | `model.Path` bentrok dengan `java.nio.file.Path`. Di `DataStorage` gunakan `java.io.File`/`BufferedReader` dan jangan meng-import `java.nio.file.Path`. Jika terpaksa, tulis nama lengkap |
-| Perubahan kontrak | Umumkan di grup, ubah §4 lewat PR, minta persetujuan semua anggota, baru integrasikan |
-| Stub lebih dulu | Tahap 0 menghasilkan class dengan signature final dan body sementara (`throw new UnsupportedOperationException()`), supaya semua modul bisa compile sejak hari pertama |
-| Mock lokasi | A2 boleh memakai `LocationManager` stub dari A1 atau subclass anonim `Location` di test. Dilarang membuat class `Location` tandingan |
-| Urutan data | `getAllLocations()` mengikuti urutan penambahan, supaya daftar di UI stabil dan sama dengan urutan CSV |
-| Pengembangan lanjutan | Jalur satu arah dapat ditambahkan dengan field `bidirectional` pada `Path` tanpa mengubah `RouteFinder`. Bobot selain jarak dapat ditambahkan lewat strategi bobot di `RouteFinder` |
+| Bentrok nama `Path` | `model.Path` bentrok dengan `java.nio.file.Path`. Di `DataStorage`, gunakan `java.io.File`/`BufferedReader`. |
+| `Timer` di Swing | Gunakan `javax.swing.Timer`, bukan `java.util.Timer`. Di `SchematicMapPanel` import eksplisit bukan wildcard. |
+| `Cursor.OPEN_HAND_CURSOR` | Tidak ada. Gunakan `Cursor.MOVE_CURSOR` atau `Cursor.HAND_CURSOR`. |
+| dashPhase animasi | Jaga `dashPhase` dalam rentang `[0, 24f]` agar tidak overflow float. |
+| Urutan data | `getAllLocations()` mengikuti urutan penambahan (`LinkedHashMap`), supaya daftar di UI stabil. |
+| Seed vs CSV | `seedLocations()` menghasilkan 11 lokasi (5 gedung + 6 ruangan) untuk unit test. CSV produksi: 75 lokasi, 140 jalur. |

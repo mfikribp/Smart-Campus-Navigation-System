@@ -47,6 +47,14 @@ public abstract class Location {
 
     public abstract String getLocationInfo();
 
+    /**
+     * Returns the node ID used to anchor this location on the campus map.
+     * Subclasses inside a building override this to inherit their parent building's anchor.
+     */
+    public String getRouteAnchorId() {
+        return id;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;

@@ -352,11 +352,9 @@ public class MapPanel extends JPanel {
         if (location == null) {
             return null;
         }
-        if (BUILDING_ANCHORS.containsKey(location.getId())) {
-            return location.getId();
-        }
-        if (location instanceof Room room && BUILDING_ANCHORS.containsKey(room.getBuildingId())) {
-            return room.getBuildingId();
+        String anchorId = location.getRouteAnchorId();
+        if (BUILDING_ANCHORS.containsKey(anchorId)) {
+            return anchorId;
         }
         return location.getId();
     }
@@ -776,13 +774,7 @@ public class MapPanel extends JPanel {
     }
 
     private static String resolveBuildingId(Location location) {
-        if (location == null) {
-            return null;
-        }
-        if (location instanceof Room room) {
-            return room.getBuildingId();
-        }
-        return location.getId();
+        return location == null ? null : location.getRouteAnchorId();
     }
 
     private static List<Point2D.Double> getSegmentPoints(String from, String to) {

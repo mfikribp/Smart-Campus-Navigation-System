@@ -31,6 +31,11 @@ public class Room extends Location {
     }
 
     @Override
+    public String getRouteAnchorId() {
+        return buildingId;
+    }
+
+    @Override
     public String getLocationInfo() {
         String typeLabel = type == RoomType.LABORATORY ? "Laboratorium" : "Ruang Kelas";
         String desc = getDescription();

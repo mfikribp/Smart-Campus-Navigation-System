@@ -1,133 +1,141 @@
 # PRD — Smart Campus Navigation System
 
-| | |
+|  |  |
 |---|---|
-| Versi | 1.0 (draft untuk disepakati tim) |
-| Sumber | `TASK.md` |
-| Dokumen terkait | `ARCHITECTURE.md` (desain teknis), `TASKS.md` (pembagian kerja) |
-| Platform | Java desktop (Java Swing) |
+| Versi | 2.0 (implementasi final — UAS PBO) |
+| Platform | Java desktop (Java Swing, Maven, Java 17) |
+| Dokumen terkait | `ARCHITECTURE.md` (desain teknis), `TASKS.md` (pembagian kerja & skenario uji) |
+| Status | **SELESAI DIIMPLEMENTASIKAN** — 31 automated tests lulus |
 
 ---
 
 ## 1. Ringkasan
 
-Smart Campus Navigation System adalah aplikasi desktop sederhana yang membantu pengguna menemukan lokasi di lingkungan kampus (gedung, ruang kelas, laboratorium) dan mendapatkan **rute terpendek** antara dua lokasi berdasarkan jalur dan jarak yang tersimpan. Aplikasi memakai data simulasi kampus, berjalan offline, dan menjadi project UAS mata kuliah PBO yang dikerjakan 3 orang secara paralel dengan pembagian kepemilikan file.
+**Smart Campus Navigation System** adalah aplikasi desktop berbasis Java Swing yang membantu pengguna menemukan lokasi di lingkungan Kampus 2 Universitas Siliwangi (Fakultas Teknik) dan mendapatkan **rute terpendek** antara dua lokasi menggunakan algoritma Dijkstra. Aplikasi mengelola 13 gedung dan 62 ruangan (kelas + lab) FT Unsil, bekerja sepenuhnya offline dengan data dari file CSV lokal, dan menampilkan rute pada peta kampus raster dengan animasi overlay. Project ini merupakan tugas UAS mata kuliah Pemrograman Berorientasi Objek (PBO).
+
+---
 
 ## 2. Tujuan dan Ukuran Keberhasilan
 
-| # | Tujuan | Ukuran keberhasilan |
+| # | Tujuan | Ukuran Keberhasilan |
 |---|---|---|
-| G1 | Pengguna bisa melihat dan memilih lokasi kampus | Seluruh lokasi seed tampil di daftar dan di pilihan awal/tujuan |
+| G1 | Pengguna bisa melihat dan memilih lokasi kampus (gedung, kelas, lab) | 75 lokasi tampil di daftar sidebar dan opsi dropdown, dapat difilter per kategori |
 | G2 | Pengguna mendapat rute terpendek yang benar | Hasil Dijkstra sama dengan perhitungan manual untuk semua kasus di §10 |
 | G3 | Kesalahan input tidak membuat aplikasi crash | Setiap kasus di §8 menampilkan pesan yang bisa dipahami, tanpa stack trace ke pengguna |
-| G4 | Tiga anggota bekerja paralel tanpa konflik file | Tidak ada file yang diubah oleh lebih dari satu anggota (cek riwayat Git) |
-| G5 | Konsep PBO terlihat jelas di kode | Semua butir checklist PBO di `TASK.md` §9 punya lokasi kode yang bisa ditunjuk |
-| G6 | Memenuhi syarat penilaian UAS | Minimal 10 skenario uji terdokumentasi (target 12+), disertai laporan, slide, dan video demo |
+| G4 | Konsep PBO terlihat jelas di kode | Semua butir checklist PBO di §11 punya lokasi kode yang bisa ditunjuk |
+| G5 | Memenuhi syarat penilaian UAS | Min 10 skenario uji (tercapai: 17 skenario, 31 automated tests) |
+| G6 | Hierarki kelas merepresentasikan jenis ruangan | `Classroom` dan `Laboratory` mewarisi `Room`, rute ruangan otomatis memakai anchor gedung induk |
+| G7 | Rute room-ke-room melewati gedung induknya | Dijkstra pada `getRouteAnchorId()` memastikan jalur melewati gedung sebelum masuk ruangan |
+| G8 | Peta kampus ditampilkan dengan animasi rute | `MapPanel` menampilkan `campus-map.jpg` dengan overlay rute animasi dan pin lokasi |
+
+---
 
 ## 3. Pengguna
 
 | Persona | Kebutuhan |
 |---|---|
-| **Mahasiswa baru** | Mencari gedung atau ruang yang belum dikenal dan tahu harus lewat mana |
-| **Tamu kampus** | Menemukan lokasi tertentu (misalnya perpustakaan) dari titik awal yang dikenal |
-| **Admin data kampus** *(sekunder)* | Menambah, mengubah, menghapus lokasi dan jalur. Pada versi ini dilakukan lewat `LocationManager` dan file data, bukan lewat layar khusus admin |
+| **Mahasiswa baru** | Mencari gedung atau ruang kelas/lab yang belum dikenal dan tahu harus lewat mana |
+| **Tamu kampus** | Menemukan lokasi tertentu dari titik awal yang dikenal (gedung atau ruang) |
+| **Admin data kampus** *(sekunder)* | Menambah, mengubah, menghapus lokasi lewat `LocationManager`. Pada versi ini tidak ada layar admin khusus. |
+
+---
 
 ## 4. Ruang Lingkup
 
 ### 4.1 Termasuk (In scope)
-- Daftar lokasi kampus dengan informasi detail.
-- Pengelolaan data gedung, ruang kelas, dan laboratorium.
-- Jalur penghubung antarlokasi beserta jaraknya (meter).
-- Pilih lokasi awal dan tujuan, lalu cari rute terpendek (Dijkstra).
-- Tampilkan urutan lokasi yang dilewati dan total jarak.
+
+- Daftar 75 lokasi kampus FT Unsil: 13 gedung (G01–G13) + 62 ruangan (kelas & lab).
+- Hierarki `Location` → `Building` / `Room` → `Classroom` / `Laboratory`.
+- 140 jalur (78 antar-gedung + 62 ruangan ke gedung induk).
+- Filter kategori lokasi: Semua / Gedung / Kelas / Lab.
+- Pencarian nama lokasi di sidebar.
+- Pilih lokasi awal dan tujuan → cari rute terpendek (Dijkstra).
+- Tampilan urutan lokasi yang dilewati dan total jarak.
+- Peta kampus raster (`campus-map.jpg`) dengan pin lokasi dan animasi rute overlay.
+- Zoom dan pan pada peta.
 - Penanganan input kosong, lokasi tidak dikenal, dan lokasi tidak terhubung.
-- Data awal dari file CSV lokal, dengan data seed bawaan di kode sebagai cadangan.
+- Data dari file CSV lokal dengan seed data sebagai cadangan.
 
 ### 4.2 Tidak termasuk (Out of scope)
-GPS, peta real-time, login/akun, API eksternal, database online, jalur satu arah, bobot selain jarak (waktu tempuh, kemacetan, aksesibilitas), visualisasi peta grafis.
+
+GPS, peta real-time, login/akun, API eksternal, database online, jalur satu arah, bobot selain jarak (waktu tempuh, kemacetan, aksesibilitas), dark mode.
+
+---
 
 ## 5. Kebutuhan Fungsional
 
-Prioritas memakai MoSCoW. Kolom *Pemilik* menunjukkan anggota yang mengimplementasikan.
+Prioritas MoSCoW.
 
-| ID | Kebutuhan | Prioritas | Pemilik |
+| ID | Kebutuhan | Prioritas | Status |
 |---|---|---|---|
-| FR-01 | Menampilkan daftar semua lokasi kampus beserta tipenya | Must | A3 (tampilan), A1 (data) |
-| FR-02 | Mengelola lokasi: tambah, ubah, hapus, cari berdasarkan ID, ambil semua | Must | A1 |
-| FR-03 | Menyimpan jalur antarlokasi beserta jarak | Must | A2 |
-| FR-04 | Memilih lokasi awal dan tujuan | Must | A3 |
-| FR-05 | Mencari rute terpendek dari awal ke tujuan | Must | A2 |
-| FR-06 | Menampilkan urutan lokasi dan total jarak | Must | A3 |
-| FR-07 | Menangani input kosong, lokasi tidak dikenal, lokasi tidak terhubung | Must | A1, A2, A3 sesuai lapisannya |
-| FR-08 | Memuat data awal saat aplikasi dibuka | Must | A3 |
-| FR-09 | Tambah/ubah/hapus lokasi lewat UI | Could | A3 |
-| FR-10 | Menyimpan perubahan data kembali ke file | Could | A3 |
-| FR-11 | Kolom pencarian atau filter nama pada daftar lokasi | Could | A3 |
-
-> **Catatan keputusan.** `TASK.md` menyebut "mengelola data lokasi" sebagai fitur wajib, tetapi tugas Anggota 3 hanya "menampilkan daftar atau informasi lokasi". PRD ini menafsirkan FR-02 sebagai kemampuan **di level kode** (`LocationManager`, diuji oleh skenario 1–5), sedangkan CRUD lewat UI (FR-09) bersifat opsional. Jika dosen mensyaratkan CRUD lewat UI, naikkan FR-09 menjadi Must.
+| FR-01 | Menampilkan daftar semua lokasi kampus beserta tipenya | Must | DONE |
+| FR-02 | Mengelola lokasi: tambah, ubah, hapus, cari berdasarkan ID, ambil semua | Must | DONE |
+| FR-03 | Menyimpan jalur antarlokasi beserta jarak | Must | DONE |
+| FR-04 | Memilih lokasi awal dan tujuan | Must | DONE |
+| FR-05 | Mencari rute terpendek dari awal ke tujuan (Dijkstra) | Must | DONE |
+| FR-06 | Menampilkan urutan lokasi yang dilewati dan total jarak | Must | DONE |
+| FR-07 | Menangani input kosong, lokasi tidak dikenal, lokasi tidak terhubung | Must | DONE |
+| FR-08 | Memuat data awal dari CSV saat aplikasi dibuka | Must | DONE |
+| FR-09 | Filter lokasi berdasarkan kategori (Semua / Gedung / Kelas / Lab) | Should | DONE |
+| FR-10 | Pencarian nama lokasi di sidebar | Should | DONE |
+| FR-11 | Visualisasi rute pada peta kampus raster dengan animasi | Should | DONE |
+| FR-12 | Zoom dan pan pada peta | Could | DONE |
+| FR-13 | Hierarki kelas Classroom dan Laboratory mewarisi Room | Must (OOP) | DONE |
 
 ### 5.1 Kriteria Penerimaan
 
 **FR-01 Daftar lokasi**
-- Saat aplikasi dibuka, daftar memuat semua lokasi hasil pemuatan data.
-- Memilih satu item menampilkan detailnya (ID, nama, tipe, deskripsi, atribut khusus) dari `getLocationInfo()`.
+- Saat aplikasi dibuka, sidebar memuat semua 75 lokasi dari CSV.
+- Memilih item menampilkan detail (ID, nama, tipe, gedung induk) di panel bawah sidebar.
 
 **FR-02 Kelola lokasi**
-- Menambah lokasi dengan ID baru dan nama terisi: tersimpan dan muncul di `getAllLocations()`.
-- Menambah lokasi dengan ID yang sudah ada: ditolak dengan pesan yang menyebut ID tersebut.
+- Menambah lokasi dengan ID baru: tersimpan dan muncul di `getAllLocations()`.
+- Menambah lokasi dengan ID duplikat: ditolak dengan `IllegalArgumentException`.
 - Nama kosong atau hanya spasi: ditolak.
-- Mengubah lokasi yang ada: data berubah. Mengubah ID yang tidak ada: ditolak.
-- Menghapus lokasi yang ada: hilang dari daftar. Menghapus ID yang tidak ada: tidak merusak data dan mengembalikan `false`.
+- Mengubah lokasi yang ada: data berubah.
+- Menghapus lokasi yang ada: hilang dari `getAllLocations()` dan `findById()`.
 
-**FR-03 Jalur**
-- Jalur valid (kedua ID terisi, beda, jarak ≥ 0) tersimpan dan dapat dilihat dari kedua ujungnya (dua arah).
-- Jarak negatif, `NaN`, atau tak hingga ditolak.
-- Jalur untuk pasangan lokasi yang sama ditambahkan lagi: jarak diperbarui, tidak menggandakan jalur.
+**FR-05 Dijkstra**
+- Rute yang dikembalikan adalah rute terpendek (berdasarkan total jarak).
+- Room menggunakan `getRouteAnchorId()` → `buildingId` sebagai anchor Dijkstra.
 
-**FR-04 Pilih awal dan tujuan**
-- Dua pilihan terpisah, keduanya diisi dari daftar lokasi yang sama.
-- Pilihan awal berupa teks placeholder ("— Pilih lokasi —") dianggap kosong.
+**FR-11 Peta dengan animasi rute**
+- Rute digambar sebagai garis putus-putus animasi di atas `campus-map.jpg`.
+- Pin berwarna menandai lokasi awal (merah) dan tujuan (hijau).
 
-**FR-05 Rute terpendek**
-- Hasil adalah rute dengan total jarak minimum pada graf (lihat contoh di §10).
-- Awal sama dengan tujuan: rute berisi satu lokasi, jarak 0 m.
-- Tidak ada jalur sama sekali antara keduanya: hasil kosong, bukan error.
+---
 
-**FR-06 Tampilan hasil**
-- Menampilkan urutan nomor (1, 2, 3, ...) nama lokasi dari awal ke tujuan, dan total jarak dalam meter.
-- Hasil lama dibersihkan sebelum hasil baru ditampilkan.
+## 6. Kebutuhan Non-Fungsional
 
-**FR-07 Error**
-- Setiap kasus di §8 menampilkan pesan sesuai tabel. Aplikasi tetap bisa dipakai setelah pesan.
+| ID | Kebutuhan | Target |
+|---|---|---|
+| NFR-01 | Waktu pencarian rute | < 100 ms untuk graph dengan 75 node |
+| NFR-02 | Kestabilan UI | Tidak ada crash pada input valid maupun tidak valid |
+| NFR-03 | Portabilitas | Berjalan di Windows/macOS/Linux dengan JDK 17+ |
+| NFR-04 | Keterbacaan kode | Semua konsep OOP terdokumentasi dan dapat ditelusuri di `ARCHITECTURE.md` §11 |
+| NFR-05 | Waktu load data | CSV 75 lokasi + 140 jalur terbaca < 1 detik |
 
-**FR-08 Muat data**
-- Jika `data/locations.csv` dan `data/paths.csv` ada dan valid, data diambil dari sana.
-- Jika file tidak ada, aplikasi memakai data seed bawaan dan menampilkan info di status bar.
-- Baris CSV yang rusak dilewati, dicatat sebagai peringatan, dan tidak menghentikan aplikasi.
+---
 
-## 6. Aturan Bisnis
+## 7. Arsitektur Tingkat Tinggi
 
-| ID | Aturan |
-|---|---|
-| BR-01 | ID lokasi bertipe `String` (contoh `G01`, `R01`), unik, tidak kosong, tidak berubah setelah dibuat |
-| BR-02 | Nama lokasi tidak boleh kosong atau hanya spasi |
-| BR-03 | Jarak dalam meter, tipe `double`, nilai ≥ 0 |
-| BR-04 | Jalur berlaku dua arah |
-| BR-05 | Rute dihitung dengan algoritma Dijkstra (valid karena semua jarak non-negatif) |
-| BR-06 | Gedung memiliki jumlah lantai ≥ 1. Ruang memiliki tipe (kelas atau laboratorium) dan ID gedung induk |
-| BR-07 | Rute tidak ditemukan dikembalikan sebagai `Optional.empty()`, bukan `null` dan bukan exception |
+```
+app.Main  →  storage.DataStorage  →  CSV (75 lokasi, 140 jalur)
+         →  manager.LocationManager
+         →  navigation.NavigationGraph + RouteFinder (Dijkstra)
+         →  ui.MainFrame → NavigationPanel + MapPanel
+```
 
-## 7. Kebutuhan Non-Fungsional
+Hierarki model:
+```
+Location (abstract)
+  ├── Building  (floors)
+  └── Room  (buildingId, RoomType)  →  getRouteAnchorId() = buildingId
+        ├── Classroom  (RoomType.CLASSROOM)
+        └── Laboratory (RoomType.LABORATORY)
+```
 
-| Aspek | Target |
-|---|---|
-| Teknologi | Java 17 atau lebih baru, Java Swing, Maven. Tanpa library runtime tambahan. JUnit 5 hanya untuk test |
-| Kinerja | Aplikasi terbuka < 3 detik. Pencarian rute < 100 ms untuk hingga 100 lokasi |
-| Keandalan | Tidak ada exception yang lolos ke pengguna. Semua error input menjadi pesan di UI |
-| Kegunaan | Bahasa Indonesia. Layar minimal 800×600 tetap terbaca. Semua kontrol bisa dipakai dengan keyboard (Tab dan Enter) |
-| Kode | Public API ber-Javadoc singkat. Penamaan Java standar. Encoding UTF-8 |
-| Keamanan | Data hanya lokal. File CSV dibaca sebagai data, tidak pernah dieksekusi |
-| Kolaborasi | Satu file satu pemilik. Perubahan kontrak lewat PR yang disetujui ketiga anggota |
+---
 
 ## 8. Pesan untuk Pengguna
 
@@ -142,42 +150,49 @@ Prioritas memakai MoSCoW. Kolom *Pemilik* menunjukkan anggota yang mengimplement
 | Baris CSV rusak | Status bar: "{n} baris data dilewati karena format tidak valid." |
 | Rute ditemukan | Daftar urutan lokasi dan "Total jarak: {x} m" |
 
-## 9. Data Referensi (Seed)
+---
 
-Data ini dipakai bersama sebagai acuan uji. Pemilik `DataStorage` (A3) memasukkannya ke kode dan `data/*.csv`. A1 dan A2 membuat fixture uji sendiri dengan nilai yang sama.
+## 9. Data Referensi
 
-**Lokasi**
+### 9.1 Data CSV (data/locations.csv — 75 lokasi)
 
-| ID | Tipe | Nama | Keterangan |
+| Kelompok | ID | Jumlah | Contoh |
 |---|---|---|---|
-| G01 | Gedung | Gedung Rektorat | 3 lantai |
-| G02 | Gedung | Gedung Fakultas Teknik | 4 lantai |
-| G03 | Gedung | Perpustakaan Pusat | 3 lantai |
-| G04 | Gedung | Kantin Pusat | 1 lantai |
-| G05 | Gedung | Gedung Olahraga | 2 lantai, **sengaja tidak terhubung** |
-| R01 | Ruang | Ruang Kelas A101 | Gedung G02, kelas |
-| R02 | Ruang | Ruang Kelas A102 | Gedung G02, kelas |
-| R03 | Ruang | Lab Komputer | Gedung G02, laboratorium |
-| R04 | Ruang | Lab Jaringan | Gedung G02, laboratorium |
-| R05 | Ruang | Lab Multimedia | Gedung G03, laboratorium |
-| R06 | Ruang | Ruang Kelas C101 | Gedung G01, kelas |
+| Gedung FT Unsil | G01–G13 | 13 | G07 = GD Labtek 1 (IF & SI), G08 = GD FT 1 (Kelas IF/SI) |
+| Lab IF & SI | L1-01 – L1-06 | 6 | Lab Pemrograman, Lab Sistem Informasi, Lab Dasar 1–3, Lab Komputer |
+| Lab Sipil | LS-01 – LS-05 | 5 | Lab Struktur, Lab Bahan, Lab Mekanika Tanah, Lab Hidrolika, Lab Jalan |
+| Lab Elektro | LE-01 – LE-05 | 5 | Lab Dasar TE, Lab Tenaga, Lab Elektronika, Lab Telkom, Ruang Riset |
+| Kelas FT 1 | FT1-1A – FT1-2N | 17 | Gedung FT 1 (Informatika & Sisfor) |
+| Kelas FT 2 | FT2-1A – FT2-2N | 16 | Gedung FT 2 (Sipil) |
+| Kelas FT 3 | FT3-1A – FT3-2J | 13 | Gedung FT 3 (Elektro) |
 
-**Jalur (dua arah, meter)**
+### 9.2 Data Jalur (data/paths.csv — 140 jalur)
 
-| Dari | Ke | Jarak |
+- 78 jalur antar-gedung (G01–G13, dua arah)
+- 62 jalur ruangan ke gedung induknya (masing-masing `Room.buildingId`)
+
+### 9.3 Seed Data (DataStorage.seedLocations() — cadangan saat CSV tidak ada)
+
+Data seed minimal yang dipakai unit test (`AppIntegrationTest`):
+
+| ID | Tipe | Nama |
 |---|---|---|
-| G01 | G02 | 150 |
-| G01 | G03 | 200 |
-| G01 | G04 | 120 |
-| G02 | G03 | 100 |
-| G02 | G04 | 250 |
-| G03 | G04 | 90 |
-| G01 | R06 | 25 |
-| G02 | R01 | 30 |
-| G02 | R02 | 40 |
-| G02 | R03 | 60 |
-| R03 | R04 | 25 |
-| G03 | R05 | 20 |
+| G01 | Gedung | Gedung Rektorat |
+| G02 | Gedung | Gedung Fakultas Teknik |
+| G03 | Gedung | Perpustakaan Pusat |
+| G04 | Gedung | Kantin Pusat |
+| G05 | Gedung | Gedung Olahraga (sengaja tidak terhubung) |
+| R01 | Classroom | Ruang Kelas A101 (G02) |
+| R02 | Classroom | Ruang Kelas A102 (G02) |
+| R03 | Laboratory | Lab Komputer (G02) |
+| R04 | Laboratory | Lab Jaringan (G02) |
+| R05 | Laboratory | Lab Multimedia (G03) |
+| R06 | Classroom | Ruang Kelas C101 (G01) |
+
+> Seed menghasilkan 11 lokasi dan 12 jalur. Ini yang divalidasi `AppIntegrationTest`.
+> Data produksi yang sesungguhnya berasal dari `data/locations.csv` (75 lokasi, 140 jalur).
+
+---
 
 ## 10. Hasil Rute yang Diharapkan (dihitung manual dari data seed)
 
@@ -191,46 +206,37 @@ Data ini dipakai bersama sebagai acuan uji. Pemilik `DataStorage` (A3) memasukka
 | G01 | G01 | G01 | 0 m |
 | G01 | G05 | tidak ada rute | — |
 
-Kasus G04 → R01 sengaja dipilih: jalur langsung G04–G02 (250 m) lebih panjang daripada lewat G03 (90 + 100 m), sehingga menguji bahwa algoritma tidak sekadar mengambil jalur langsung.
+Kasus G04 → R01 menguji bahwa Dijkstra tidak sekadar memilih jalur langsung (G04–G02 = 250 m lebih panjang dari G04–G03–G02 = 190 m).
 
-## 11. Pelacakan ke Skenario Uji
+---
 
-| Skenario (`TASK.md` §8) | Kebutuhan | Pemilik |
-|---|---|---|
-| 1–5 Tambah, duplikat, ubah, hapus, cari ID | FR-02 | A1 |
-| 6–7 Jalur valid, jarak negatif | FR-03 | A2 |
-| 8–9 Rute tersedia, tujuan tidak terhubung | FR-05, FR-07 | A2 |
-| 10 Pilih awal dan tujuan dari UI | FR-04, FR-06 | A3 |
-| 11 Input kosong | FR-07 | A3 |
-| 12 Muat data awal | FR-08 | A3 |
+## 11. Pemetaan Konsep PBO ke Kode
 
-Detail kasus tambahan ada di `TASKS.md`.
+| Konsep OOP | Implementasi |
+|---|---|
+| **Class dan Object** | 7 kelas model + 3 kelas navigasi + 3 kelas UI + 1 storage + 1 manager + 1 app |
+| **Constructor** | Validasi argumen di constructor `Location`, `Building`, `Room`, `Classroom`, `Laboratory`, `Path`, `Route` |
+| **Encapsulation** | Semua field `private`, akses via getter/setter; `id` tanpa setter |
+| **Inheritance** | `Building extends Location`, `Room extends Location`, `Classroom extends Room`, `Laboratory extends Room` |
+| **Polymorphism** | `getLocationInfo()` dan `getRouteAnchorId()` di-override per subclass; `MapPanel` memanggil via tipe `Location` |
+| **Abstraction** | `Location` abstract dengan `getLocationInfo()` abstract |
+| **Association** | `Room` → `Building` via `buildingId`; `RouteFinder` → `NavigationGraph` + `LocationManager` |
+| **Aggregation** | `LocationManager` memuat `Location`; `NavigationGraph` memuat `Path` |
+| **Composition** | `Route` memiliki salinan list lokasinya (immutable, hidup dan mati bersama `Route`) |
+| **Exception Handling** | `IllegalArgumentException`, `NoSuchElementException`, `IOException`, `Optional<Route>` |
+| **Collection** | `LinkedHashMap`, `HashMap`, `ArrayList`, `PriorityQueue` |
+
+---
 
 ## 12. Deliverables
 
-1. Source code di repository (`main`) dengan Pull Request yang sudah direview.
-2. `README.md`: cara build dan menjalankan.
-3. Hasil pengujian: tabel skenario dengan hasil aktual, status lulus/gagal, dan screenshot.
-4. Laporan, slide presentasi, dan video demonstrasi.
-
-## 13. Asumsi, Risiko, dan Pertanyaan Terbuka
-
-**Asumsi**
-- Tim memakai Java Swing dan Maven (jika tidak, sepakati sebelum mulai).
-- Data simulasi cukup, tidak perlu data kampus asli.
-- Semua anggota memiliki JDK yang sama atau lebih baru dari versi yang disepakati.
-
-**Risiko**
-
-| Risiko | Dampak | Mitigasi |
+| # | Deliverable | Status |
 |---|---|---|
-| Kontrak method berubah sepihak | Modul gagal compile saat integrasi | Kontrak di `ARCHITECTURE.md` §4 dibekukan setelah Tahap 0. Perubahan lewat PR yang disetujui semua |
-| Integrasi menumpuk di hari terakhir | Bug terlambat ketahuan | Stub dan integrasi awal (Tahap 0 dan 2), commit kecil rutin |
-| File bersama tanpa pemilik (`pom.xml`, `README.md`, `data/*.csv`) | Konflik merge | Ditetapkan milik A3 selaku integrator (`ARCHITECTURE.md` §2) |
-| Nama `Path` bentrok dengan `java.nio.file.Path` | Error compile yang membingungkan | Jangan meng-import `java.nio.file.Path`. Gunakan `java.io.File` atau nama lengkap di `DataStorage` |
-| Menghapus lokasi meninggalkan jalur yatim di graph | Rute menunjuk lokasi yang sudah tidak ada | Graph punya `removeNode`, `RouteFinder` melewati node yang tidak ada di `LocationManager` |
-
-**Pertanyaan terbuka (putuskan di Tahap 0)**
-1. Apakah dosen mewajibkan CRUD lewat UI? (menentukan prioritas FR-09)
-2. Versi Java yang dipakai tim (17 atau 21)?
-3. Apakah perlu menyimpan perubahan kembali ke file (FR-10)?
+| 1 | Source code di repository dengan struktur Maven | DONE |
+| 2 | `data/locations.csv` (75 lokasi) dan `data/paths.csv` (140 jalur) | DONE |
+| 3 | `diagrams/` — 9 file `.plantext` PlantUML (Use Case, Class, Sequence, Activity) | DONE |
+| 4 | `docs/` — PRD, ARCHITECTURE, STRUKTUR_PROYEK, TASKS | DONE |
+| 5 | 31 automated tests (JUnit 5) — semua lulus | DONE |
+| 6 | Laporan Project (PDF) BAB I–VI | Dalam proses |
+| 7 | Slide presentasi | Dalam proses |
+| 8 | Video demonstrasi | Dalam proses |

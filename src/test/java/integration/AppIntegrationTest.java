@@ -11,8 +11,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import manager.LocationManager;
+import model.Classroom;
+import model.Laboratory;
 import model.Location;
 import model.Path;
+import model.Room;
 import model.Route;
 import navigation.NavigationGraph;
 import navigation.RouteFinder;
@@ -56,9 +59,32 @@ public class AppIntegrationTest {
         List<Location> locations = storage.loadLocations();
         List<Path> paths = storage.loadPaths();
 
-        assertEquals(13, locations.size());
-        assertEquals(78, paths.size());
+        assertEquals(75, locations.size());
+        assertEquals(140, paths.size());
         assertTrue(storage.getWarnings().isEmpty());
+
+        LocationManager manager = new LocationManager();
+        NavigationGraph graph = new NavigationGraph();
+        locations.forEach(manager::addLocation);
+        paths.forEach(graph::addPath);
+        RouteFinder finder = new RouteFinder(graph, manager);
+
+        Location labPemrograman = manager.findById("L1-01").orElseThrow();
+        Location ruangFt3 = manager.findById("FT3-2A").orElseThrow();
+        assertInstanceOf(Laboratory.class, labPemrograman);
+        assertInstanceOf(Room.class, labPemrograman);
+        assertInstanceOf(Classroom.class, ruangFt3);
+        assertInstanceOf(Room.class, ruangFt3);
+        assertEquals("G07", labPemrograman.getRouteAnchorId());
+        assertEquals("G11", ruangFt3.getRouteAnchorId());
+
+        Optional<Route> route = finder.findShortestRoute("L1-01", "FT3-2A");
+        assertTrue(route.isPresent());
+        List<String> routeIds = route.get().getLocations().stream().map(Location::getId).toList();
+        assertEquals("L1-01", routeIds.get(0));
+        assertEquals("G07", routeIds.get(1));
+        assertEquals("G11", routeIds.get(routeIds.size() - 2));
+        assertEquals("FT3-2A", routeIds.get(routeIds.size() - 1));
     }
 
     @Test

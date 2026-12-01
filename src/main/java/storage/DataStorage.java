@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Set;
 
 import model.Building;
+import model.Classroom;
+import model.Laboratory;
 import model.Location;
 import model.Path;
 import model.Room;
@@ -84,7 +86,10 @@ public class DataStorage {
                         loaded.add(new Building(id, name, description, floors));
                     } else if ("ROOM".equals(type)) {
                         Room.RoomType roomType = Room.RoomType.valueOf(roomTypeCol);
-                        loaded.add(new Room(id, name, description, buildingIdCol, roomType));
+                        Room room = roomType == Room.RoomType.LABORATORY
+                                ? new Laboratory(id, name, description, buildingIdCol)
+                                : new Classroom(id, name, description, buildingIdCol);
+                        loaded.add(room);
                     } else {
                         warnings.add("baris " + lineNumber + ": tipe lokasi tidak dikenal '" + type + "'.");
                         skippedCount++;
